@@ -1,21 +1,23 @@
 # FSP Onboarding Features — Index
 
 **Status:** Draft  
-**Scope:** Organization onboarding for Manufacturer (PSP), Retailer, Wholesaler, and off-ladder/leaf types (Dealer, Merchant)  
+**Scope:** Organization onboarding for each specific type: Manufacturer (PSP), Distributor, Wholesaler, Retailer, Dealer, Merchant  
 **Related PRD:** `plans/org-activation-bank-details-confirmation-prd.md`  
 **Related issue:** arunsoman/FinancialServicesPlatform#17  
 **Parent design:** `plans/phase-0-prd.md` §3.10 KYC/Onboarding
 
 ---
 
-## Feature documents
+## Feature documents (one per onboarding type)
 
 | Feature | File | Sub-type | Ladder position | Leaf? | Onboards |
 |---------|------|----------|-----------------|-------|----------|
 | Manufacturer (PSP) | `feature-onboarding-manufacturer.md` | `MANUFACTURER` | `RUNGS[0]`, under PLATFORM | No | DISTRIBUTOR |
+| Distributor | `feature-onboarding-distributor.md` | `DISTRIBUTOR` | `RUNGS[1]`, under MANUFACTURER | No | WHOLESALER |
 | Wholesaler | `feature-onboarding-wholesaler.md` | `WHOLESALER` | `RUNGS[2]`, under DISTRIBUTOR | No | RETAILER |
 | Retailer | `feature-onboarding-retailer.md` | `RETAILER` | `RUNGS[3]`, under WHOLESALER (NEW) | Yes | None |
-| Others | `feature-onboarding-others.md` | `DEALER`, `MERCHANT` | Off-ladder / leaf | Yes | None |
+| Dealer | `feature-onboarding-dealer.md` | `DEALER` | Off-ladder (not in RUNGS) | Yes | None |
+| Merchant | `feature-onboarding-merchant.md` | `MERCHANT` | Off-ladder leaf (was RUNGS[3]) | Yes | None |
 
 ## Activation-gate binding (applies to all onboarded supply-chain tenants)
 
@@ -48,8 +50,10 @@ Off-ladder (not in `RUNGS`): `DEALER`, `MERCHANT` — recognized sub-types, can 
 
 1. **`plans/org-activation-bank-details-confirmation-prd.md`** — review & approve the activation gate (blocks all non-PSP onboarding activation).
 2. **`feature-onboarding-retailer.md`** — add `RETAILER` sub-type to `TenantLadder.RUNGS`, `RoleTemplates.LEAF_SUB_TYPES`, `CoaTemplates`, `portal-config.ts`, `SUB_TYPES`, `retailer.html` entry.
-3. **`feature-onboarding-wholesaler.md`** — confirm Wholesaler now onboards RETAILER (not MERCHANT) as next rung.
-4. **`feature-onboarding-others.md`** — document MERCHANT/DEALER as off-ladder leaves; confirm activation gate binds.
-5. **`feature-onboarding-manufacturer.md`** — codify existing PSP onboarding; document PSP exemption from activation gate.
+3. **`feature-onboarding-distributor.md`** — confirm Distributor onboards WHOLESALER; activation gate applies.
+4. **`feature-onboarding-wholesaler.md`** — confirm Wholesaler now onboards RETAILER (not MERCHANT) as next rung; activation gate applies.
+5. **`feature-onboarding-merchant.md`** — MERCHANT removed from `RUNGS`; off-ladder leaf; activation gate applies.
+6. **`feature-onboarding-dealer.md`** — DEALER off-ladder; activation gate applies.
+7. **`feature-onboarding-manufacturer.md`** — codify existing PSP onboarding; document PSP exemption from activation gate.
 
 Each feature doc carries its own user stories (`US-*-n`), acceptance criteria (`AC-*-n.n`), backend contract, frontend contract, security/invariants, and a "Done when" checklist.
