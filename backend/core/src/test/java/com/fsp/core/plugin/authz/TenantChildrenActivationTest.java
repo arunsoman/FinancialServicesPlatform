@@ -6,7 +6,6 @@ import com.fsp.core.common.ApiException;
 import com.fsp.core.config.FspProperties;
 import com.fsp.core.identity.Person;
 import com.fsp.core.identity.PersonProvisioning;
-import com.fsp.core.ledger.LedgerService;
 import com.fsp.core.outbox.OutboxService;
 import com.fsp.core.rbac.Role;
 import com.fsp.core.tenant.Tenant;
@@ -38,7 +37,7 @@ class TenantChildrenActivationTest {
     private final TenantRepository tenants = mock(TenantRepository.class);
     private final PersonProvisioning provisioning = mock(PersonProvisioning.class);
     private final TenantChildrenService service = new TenantChildrenService(tenants, provisioning,
-        mock(AuditService.class), mock(OutboxService.class), mock(FspProperties.class), mock(LedgerService.class));
+        mock(AuditService.class), mock(OutboxService.class), mock(FspProperties.class));
     private final Actor maker = new Actor(UUID.randomUUID(), "platform-admin", UUID.randomUUID());
 
     private UUID platform() {

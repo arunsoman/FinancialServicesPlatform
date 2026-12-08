@@ -41,6 +41,7 @@ timeline
     V43 : idp refresh tokens
     V44 : plugin release registration
     V45 : plane schemas
+    V46 : plane events
 
-**Next free migration number: V46.**
+**Next free migration number: V47.**
 ```

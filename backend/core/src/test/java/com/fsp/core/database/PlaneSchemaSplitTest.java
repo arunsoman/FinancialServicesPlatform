@@ -45,7 +45,7 @@ class PlaneSchemaSplitTest {
         Map.entry("journal_lines", "back_office"), Map.entry("bank_accounts", "back_office"),
         Map.entry("invoices", "back_office"), Map.entry("invoice_lines", "back_office"),
         Map.entry("invoice_payments", "back_office"), Map.entry("invoice_number_seq", "back_office"),
-        Map.entry("sku_order", "back_office"), Map.entry("tenant_registry", "back_office"),
+        Map.entry("sku_order", "back_office"),
 
         Map.entry("tenants", "engagement"), Map.entry("persons", "engagement"),
         Map.entry("roles", "engagement"), Map.entry("permissions", "engagement"),
@@ -70,6 +70,11 @@ class PlaneSchemaSplitTest {
 
         Map.entry("flyway_schema_history", "public")));
 
+    /** Tables #21 creates after the move (schema-qualified: per-plane tables share a name). */
+    static final java.util.Set<String> NEW_TABLES = java.util.Set.of(
+        "back_office.tenant_registry",
+        "engagement.plane_event_inbox", "back_office.plane_event_inbox");
+
     /** Which plane a schema belongs to. Anything not listed is a failure, not a guess. */
     static final Map<String, String> PLANE = Map.of(
         "back_office", "BACK_OFFICE",
@@ -88,8 +93,7 @@ class PlaneSchemaSplitTest {
             .withDatabaseName("fsp").withUsername("fsp").withPassword("fsp")
             .withCopyFileToContainer(MountableFile.forHostPath(LeastPrivilegeRolesTest.rolesScript()),
                 "/opt/fsp/db/fsp-platform-roles.sql")
-            .withCopyFileToContainer(MountableFile.forHostPath(undoScript()),
-                "/opt/fsp/db/V45__plane_schemas.undo.sql");
+            .withCopyFileToContainer(MountableFile.forHostPath(undoScript().getParent()), "/opt/fsp/db/rollback");
         pg.start();
 
         countsBefore = buildPreSplitEnvironmentWithMoney("fsp");
@@ -128,49 +132,54 @@ class PlaneSchemaSplitTest {
 
     @Test
     void everyTableIsInTheSchemaOfItsPlane() throws SQLException {
-        Map<String, String> actual = new TreeMap<>();
-        try (Connection su = connect("fsp", "fsp", "fsp");
-             ResultSet rs = su.createStatement().executeQuery("""
-                 SELECT c.relname, n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                  WHERE c.relkind IN ('r', 'p')
-                    AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')""")) {
-            while (rs.next()) actual.put(rs.getString(1), rs.getString(2));
-        }
+        java.util.Set<String> expected = new java.util.TreeSet<>(NEW_TABLES);
+        EXPECTED_SCHEMA.forEach((table, schema) -> expected.add(schema + "." + table));
         // nothing new may be created in `public`, and nothing may be missing from the ADR
-        assertThat(actual).isEqualTo(EXPECTED_SCHEMA);
+        assertThat(new java.util.TreeSet<>(rowCounts("fsp").keySet())).isEqualTo(expected);
     }
 
     @Test
     void noRowIsLostBySplit() throws SQLException {
-        Map<String, Long> after = countsAfter;
-        Map<String, Long> expected = new TreeMap<>(countsBefore);
-        expected.put("tenant_registry", countsBefore.get("tenants"));   // the new projection, one row per tenant
-        expected.put("flyway_schema_history", after.get("flyway_schema_history"));
-        assertThat(after).isEqualTo(expected);
-        assertThat(countsBefore.get("books")).isPositive();
-        assertThat(countsBefore.get("bank_accounts")).isPositive();
-        assertThat(countsBefore.get("invoices")).isPositive();
+        Map<String, Long> expected = new TreeMap<>();
+        EXPECTED_SCHEMA.forEach((table, schema) -> {
+            String before = ("fsp_notifications".equals(schema) ? "fsp_notifications." : "public.") + table;
+            expected.put(schema + "." + table, countsBefore.get(before));
+        });
+        expected.put("public.flyway_schema_history", countsAfter.get("public.flyway_schema_history"));
+        expected.put("back_office.tenant_registry", countsBefore.get("public.tenants"));   // one row per tenant
+        expected.put("engagement.plane_event_inbox", 0L);
+        expected.put("back_office.plane_event_inbox", 0L);
+        assertThat(countsAfter).isEqualTo(expected);
+        assertThat(countsBefore.get("public.books")).isPositive();
+        assertThat(countsBefore.get("public.bank_accounts")).isPositive();
+        assertThat(countsBefore.get("public.invoices")).isPositive();
     }
 
     @Test
-    void backOfficeProjectionFollowsTenants() throws SQLException {
+    void tenantChangesLeaveEngagementOnlyThroughItsOwnOutbox() throws SQLException {
         try (Connection core = connect("fsp", "fsp_core_app", "core-pw"); Statement s = core.createStatement()) {
             UUID child = UUID.randomUUID();
-            s.executeUpdate("INSERT INTO tenants (id, parent_tenant_id, hierarchy_path, depth, type, sub_type, status) "
-                + "VALUES ('" + child + "', '" + sellerTenant + "', 'x.y', 2, 'ORGANIZATION', 'CUSTOMER', 'PENDING')");
-            assertThat(registryStatus(s, child)).isEqualTo("PENDING");
+            s.executeUpdate("INSERT INTO tenants (id, parent_tenant_id, hierarchy_path, depth, type, sub_type, status, legal_name) "
+                + "VALUES ('" + child + "', '" + sellerTenant + "', 'x.y', 2, 'ORGANIZATION', 'CUSTOMER', 'PENDING', 'Child Ltd')");
+            s.executeUpdate("UPDATE tenants SET version = version + 1 WHERE id = '" + child + "'");   // nothing projected changed
+            s.executeUpdate("UPDATE tenants SET status = 'ACTIVE', version = version + 1 WHERE id = '" + child + "'");
 
-            s.executeUpdate("UPDATE tenants SET status = 'ACTIVE' WHERE id = '" + child + "'");
-            assertThat(registryStatus(s, child)).isEqualTo("ACTIVE");
-
-            // money rows reference the Back Office projection, not engagement.tenants
-            s.executeUpdate("INSERT INTO books (id, tenant_id, name, currency, ledger_id) "
-                + "VALUES (gen_random_uuid(), '" + child + "', 'Child book', 'USD', 99)");
-            assertThatThrownBy(() -> s.executeUpdate("DELETE FROM tenants WHERE id = '" + child + "'"))
-                .as("a tenant with books cannot vanish from the Back Office").isInstanceOf(SQLException.class);
+            List<String> emitted = new ArrayList<>();
+            try (ResultSet rs = s.executeQuery("SELECT payload->>'op', payload->>'status', payload->>'legalName' "
+                    + "FROM engagement.outbox_events WHERE event_name = 'Tenant.StateChanged' AND aggregate_id = '"
+                    + child + "' ORDER BY id")) {
+                while (rs.next()) emitted.add(rs.getString(1) + ":" + rs.getString(2) + ":" + rs.getString(3));
+            }
+            assertThat(emitted).containsExactly("INSERT:PENDING:Child Ltd", "UPDATE:ACTIVE:Child Ltd");
+            // the trigger no longer writes across planes: the registry learns only when the event is delivered
+            try (ResultSet rs = s.executeQuery("SELECT count(*) FROM back_office.tenant_registry WHERE id = '" + child + "'")) {
+                rs.next();
+                assertThat(rs.getLong(1)).isZero();
+            }
+            // and money rows still need the Back Office to know the tenant
             assertThatThrownBy(() -> s.executeUpdate("INSERT INTO books (id, tenant_id, name, currency, ledger_id) "
-                    + "VALUES (gen_random_uuid(), gen_random_uuid(), 'Orphan', 'USD', 98)"))
-                .as("no book for a tenant the Back Office does not know").isInstanceOf(SQLException.class);
+                    + "VALUES (gen_random_uuid(), '" + child + "', 'Too early', 'USD', 98)"))
+                .isInstanceOf(SQLException.class);
         }
     }
 
@@ -206,14 +215,16 @@ class PlaneSchemaSplitTest {
         Map<String, Long> before = buildPreSplitEnvironmentWithMoney("fsp_undo");
         flyway("fsp_undo", "classpath:db/migration", "classpath:db/seed/system").migrate();
 
-        ExecResult r = pg.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-q", "-U", "fsp_core_owner",
-            "-d", "fsp_undo", "-f", "/opt/fsp/db/V45__plane_schemas.undo.sql");
-        assertThat(r.getExitCode()).as("undo: " + r.getStderr()).isZero();
+        for (String undo : List.of("V46__plane_events.undo.sql", "V45__plane_schemas.undo.sql")) {
+            ExecResult r = pg.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-q", "-U", "fsp_core_owner",
+                "-d", "fsp_undo", "-f", "/opt/fsp/db/rollback/" + undo);
+            assertThat(r.getExitCode()).as(undo + ": " + r.getStderr()).isZero();
+        }
 
         Map<String, Long> undone = rowCounts("fsp_undo");
-        undone.remove("flyway_schema_history");
+        undone.remove("public.flyway_schema_history");
         Map<String, Long> expected = new TreeMap<>(before);
-        expected.remove("flyway_schema_history");
+        expected.remove("public.flyway_schema_history");
         assertThat(undone).isEqualTo(expected);
         try (Connection su = connect("fsp_undo", "fsp", "fsp"); Statement s = su.createStatement()) {
             ResultSet rs = s.executeQuery("""
@@ -233,10 +244,14 @@ class PlaneSchemaSplitTest {
 
         // and forward again: the next #21 core start re-applies V45
         flyway("fsp_undo", "classpath:db/migration", "classpath:db/seed/system").migrate();
-        Map<String, Long> redone = rowCounts("fsp_undo");
-        assertThat(redone.remove("tenant_registry")).isEqualTo(before.get("tenants"));
+        Map<String, Long> redone = new TreeMap<>();
+        rowCounts("fsp_undo").forEach((q, n) -> redone.put(q.substring(q.indexOf('.') + 1), n));
+        assertThat(redone.remove("tenant_registry")).isEqualTo(before.get("public.tenants"));
+        assertThat(redone.remove("plane_event_inbox")).isZero();
         redone.remove("flyway_schema_history");
-        assertThat(redone).isEqualTo(expected);
+        Map<String, Long> expectedByName = new TreeMap<>();
+        expected.forEach((q, n) -> expectedByName.put(q.substring(q.indexOf('.') + 1), n));
+        assertThat(redone).isEqualTo(expectedByName);
     }
 
     // ------------------------------------------------------------------------------- helpers
@@ -285,7 +300,7 @@ class PlaneSchemaSplitTest {
         return rowCounts(db);
     }
 
-    /** Row count of every table, keyed by table name (schema-independent, so before and after compare). */
+    /** Row count of every table, keyed by schema-qualified name. */
     static Map<String, Long> rowCounts(String db) throws SQLException {
         Map<String, Long> counts = new TreeMap<>();
         try (Connection su = connect(db, "fsp", "fsp"); Statement s = su.createStatement()) {
@@ -298,7 +313,7 @@ class PlaneSchemaSplitTest {
             for (String[] t : tables) {
                 try (ResultSet rs = s.executeQuery("SELECT count(*) FROM \"" + t[0] + "\".\"" + t[1] + "\"")) {
                     rs.next();
-                    assertThat(counts.put(t[1], rs.getLong(1))).as("table name " + t[1] + " appears twice").isNull();
+                    counts.put(t[0] + "." + t[1], rs.getLong(1));
                 }
             }
         }

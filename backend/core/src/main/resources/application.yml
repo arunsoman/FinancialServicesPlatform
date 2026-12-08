@@ -36,6 +36,14 @@ server:
   port: 8081
 
 fsp:
+  # Trust plane (#21, ADR-0001 §8.2). Until core-backoffice is cut out both planes run in this
+  # process, so peer-url is blank and delivery is a direct call.
+  plane:
+    name: engagement
+    schema: engagement
+    export-events: [Tenant.StateChanged, Tenant.ChildCreated]
+    peer-url: ${FSP_PLANE_PEER_URL:}
+    peer-credential: ${FSP_PLANE_PEER_CREDENTIAL:}
   security:
     internal-credential: ${FSP_INTERNAL_CREDENTIAL:}
     # Outbound hop core→EMI carries EMI's secret (per-target credentials, red-team P0 fix)

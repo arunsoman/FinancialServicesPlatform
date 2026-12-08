@@ -34,16 +34,13 @@ public class TenantVerificationService {
     private final TenantRepository tenants;
     private final AuditService audit;
     private final OutboxService outbox;
-    private final com.fsp.core.ledger.LedgerService ledger;
 
     public TenantVerificationService(ApprovalService approvals, TenantRepository tenants,
-                                     AuditService audit, OutboxService outbox,
-                                     com.fsp.core.ledger.LedgerService ledger) {
+                                     AuditService audit, OutboxService outbox) {
         this.approvals = approvals;
         this.tenants = tenants;
         this.audit = audit;
         this.outbox = outbox;
-        this.ledger = ledger;
     }
 
     public enum Verdict { VERIFIED, REJECTED }
@@ -162,9 +159,8 @@ public class TenantVerificationService {
         tenant.verificationStatus = "VERIFIED";
         tenant.activatedBy = checkerId;
         tenants.save(tenant);
-        // The tenant was born with SUSPENDED books (TenantChildrenService); the verdict
-        // opens them (docs §7.3: "the book auto-opens on verdict").
-        ledger.openBooksForTenant(tenant.id);
+        // The Back Office opens the tenant's books when Tenant.StateChanged(ACTIVE) reaches it
+        // (TenantRegistryProjection, #21 ADR-0001 §8.2; docs §7.3 "the book auto-opens on verdict").
         audit.record(null, checkerId, tenant.id, null,
             "TENANT_ACTIVATED_BY_VERIFICATION", "TENANT", tenant.id.toString(),
             null, audit.hashState("status=PENDING;verification=VERIFIED"), false);

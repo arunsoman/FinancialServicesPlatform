@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * </ul>
  * Skipped (not failed) only where no Docker daemon is available; CI runners have one.
  */
-class LeastPrivilegeRolesTest {
+public class LeastPrivilegeRolesTest {
 
     /** Back Office tables in the core database (ADR-0001 §5.1), in their schema since V45. */
     static final List<String> BACK_OFFICE_TABLES = List.of(
@@ -261,7 +261,7 @@ class LeastPrivilegeRolesTest {
     }
 
     /** infrastructure/db/fsp-platform-roles.sql, found by walking up from the module directory. */
-    static Path rolesScript() {
+    public static Path rolesScript() {
         Path dir = Path.of("").toAbsolutePath();
         while (dir != null) {
             Path candidate = dir.resolve("infrastructure/db/fsp-platform-roles.sql");

@@ -31,18 +31,15 @@ public class TenantChildrenService {
     private final AuditService audit;
     private final OutboxService outbox;
     private final com.fsp.core.config.FspProperties props; // kept for wiring compatibility
-    private final com.fsp.core.ledger.LedgerService ledger;
 
     public TenantChildrenService(TenantRepository tenantRepository, PersonProvisioning provisioning,
                                  AuditService audit, OutboxService outbox,
-                                 com.fsp.core.config.FspProperties props,
-                                 com.fsp.core.ledger.LedgerService ledger) {
+                                 com.fsp.core.config.FspProperties props) {
         this.tenantRepository = tenantRepository;
         this.provisioning = provisioning;
         this.audit = audit;
         this.outbox = outbox;
         this.props = props;
-        this.ledger = ledger;
     }
 
     /** V36: who an org-born person is and where their activation goes (primary contact). */
@@ -133,8 +130,8 @@ public class TenantChildrenService {
         provisioning.assignRole(checkerPerson.id, checkerRole.id);
         provisioning.designateChecker(checkerPerson);
 
-        // Born with a SUSPENDED operating book (Phase-0: NAD); verification opens it (docs §7.3).
-        ledger.createBook(child.id, legalName + " Operating Book", "NAD");
+        // Its SUSPENDED operating book is the Back Office's business: it opens one when
+        // Tenant.ChildCreated reaches it (TenantBooksProvisioner, #21 ADR-0001 §8.2).
 
         audit.record(actor.personId(), null, child.id, null,
             "TENANT_CHILD_CREATED", "TENANT", child.id.toString(),
