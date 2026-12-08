@@ -66,6 +66,13 @@ public class BackOfficeConfig implements WebMvcConfigurer {
         return http.build();
     }
 
+    /** #21 Phase 3.5: refuse to start in the wrong plane (build marker, DB role, credentials). */
+    @Bean
+    public com.fsp.core.plane.PlaneGuardHook planeGuard(com.fsp.core.plane.PlaneProperties plane,
+            org.springframework.jdbc.core.JdbcTemplate jdbc, BackOfficeProperties props) {
+        return new com.fsp.core.plane.PlaneGuardHook(plane, jdbc, props.getSecurity().getInternalCredential());
+    }
+
     @Bean
     public FilterRegistrationBean<ActorContextFilter> actorContextFilter(BackOfficeProperties props, PlaneProperties plane) {
         FilterRegistrationBean<ActorContextFilter> reg = new FilterRegistrationBean<>(

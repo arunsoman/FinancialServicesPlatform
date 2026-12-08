@@ -241,6 +241,27 @@ Steps (one commit each):
 
 **Authorization in Phase 3.** The Back Office asks core's PDP (`/internal/authz/decide`), exactly as PSP and EMI do today; AGENTS.md makes core the sole PDP. Phase 4 adds the separate staff IdP. Phase 5 makes a PDP "allow" necessary but **not sufficient** for money: the Back Office also verifies a WebAuthn signature against a key that only it stores.
 
+### 8.4 Phase 3 steps 4 and 5 as built: the edge, the inbox and the plane guard
+
+- **Gateway.** The Back Office route family is a fixed pattern in code (`CatalogRouteTable.BACK_OFFICE_FAMILY`): `/v1/backoffice/**`, and `books`, `journal-entries`, `journal`, `bank-accounts`, `invoices` and `sku-orders` under a tenant. Inside the family, only core-backoffice's own catalog routes, with its own hop secret `FSP_INTERNAL_CREDENTIAL_BO`. Core's catalog entries inside the family are dropped, the Back Office can claim nothing outside it, and plugins and platform services cannot claim it either. If a Back Office catalog refresh fails, the last good table is kept.
+- **Deploy.** `core-backoffice` is its own service in the pipeline and dev compose (role `fsp_bo_app`, TigerBeetle). Core no longer talks to TigerBeetle. `release.env` pins `FSP_IMAGE_CORE_BACKOFFICE`. The new secrets are `FSP_BO_DB_PASSWORD`, `FSP_INTERNAL_CREDENTIAL_BO`, `FSP_PLANE_CREDENTIAL_ENGAGEMENT` and `FSP_PLANE_CREDENTIAL_BO`.
+- **Portal.**
+  - The approvals inbox (`approvals.queue` 1.1.0) reads both planes and merges them newest first. Each decision goes to the plane its row came from.
+  - The notification bell picks the plane from the operation type.
+  - The audit trail (`audit.trail` 1.1.0) has an Organization tab and a Money tab, each paged by its own server.
+  - If one plane is down, the inbox says so and does not present a partial list as the whole.
+- **Plane guard** (`core-kernel` `PlaneGuard`, run before the web server or scheduler starts; any violation stops start-up):
+  - *Build:* exactly one `META-INF/fsp-plane` marker, which must equal `fsp.plane.name`. The manifest also carries `FSP-Plane`. The plane is fixed per module (`core` = engagement, `core-backoffice` = backoffice) rather than by `-Pfsp.plane`: a module has one plane, so a flag would only add a way to get it wrong.
+  - *Database role:* the role must not be a superuser or have BYPASSRLS. It must not be able to `CREATE` in any plane schema, which rules out owners and their members. It must not be able to `USE` the other plane's schemas.
+  - *Trust:* until Phase 4 (customer issuer) and Phase 5 (workload certificate), a plane's identity sources are its gateway hop credential and its two plane credentials. Any two that are set must differ.
+- **Jar proof.** `verifyPlaneJar`, part of `check` and of the release build, opens each boot jar. It fails if the Engagement jar holds `ledger`, `journal`, `billing`, `orders`, the Back Office app, `core-backoffice` or TigerBeetle. It fails if the Back Office jar holds any Engagement package, `:core` or migrations. It also checks the marker and the manifest.
+- **Proof:**
+  - `PlaneGuardTest` runs against real roles. Each plane starts with its own role. Each refuses the other plane's role, an owner, a superuser, a mismatched or doubled build marker, and a shared secret.
+  - A ledger class smuggled into core fails `verifyPlaneJar`.
+  - Live: both planes log `plane_guard_ok`. The Back Office started with `fsp_core_app` exits before Tomcat starts.
+  - Gateway → Back Office routing works live.
+  - The inbox and the audit trail pass the fsp-widget e2e lanes, including a real BFF session against both planes.
+
 ## 9. Consequences
 
 - `onboarding-changes` V44 (`back_office_common_operations_split`) is the opposite of §5 (users in `back_office`, ledger in `common_operations`). It is **not** merged.

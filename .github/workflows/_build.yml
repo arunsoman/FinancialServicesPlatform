@@ -59,7 +59,8 @@ jobs:
         run: |
           # every backend/plugins/<code>/ with a plugin-manifest.json is a plugin (gen-plugins.py)
           plugins=$(for f in plugins/*/plugin-manifest.json; do basename "$(dirname "$f")"; done)
-          tasks=(:core:bootJar :core-backoffice:bootJar :idp:bootJar :gateway:bootJar :bff:bootJar)
+          # #21: each plane jar is proven free of the other plane's code before it ships
+          tasks=(:core:bootJar :core-backoffice:bootJar :core:verifyPlaneJar :core-backoffice:verifyPlaneJar :idp:bootJar :gateway:bootJar :bff:bootJar)
           for p in $plugins; do tasks+=(":plugins:$p:bootJar"); done
           ./gradlew --no-daemon "${tasks[@]}"
           mkdir -p ../.image/jars
