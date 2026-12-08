@@ -7,7 +7,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiPost } from '../api';
 import { pollUnread } from '../push-core';
-import type { QueueRow } from '../../widgets/approvals/queue/model';
+import { planeOfOp } from '../../widgets/approvals/queue/model';
+import type { Plane, QueueRow } from '../../widgets/approvals/queue/model';
+
+/** Same-origin BFF base of a plane's approvals (#21; FAPI 2.0: /api through the BFF, never a token). */
+export function approvalsBase(plane: Plane): string {
+  return plane === 'backoffice' ? '/api/backoffice/approvals' : '/api/approvals';
+}
 
 export interface NotificationItem {
   id: string;
@@ -59,11 +65,12 @@ export function useInbox(state: InboxState, size: number, enabled: boolean) {
   });
 }
 
-/** The approval a notification points at, with THIS caller's canDecide / blockedReason. */
-export function useApproval(id: string | null) {
+/** The approval a notification points at, with THIS caller's canDecide / blockedReason. Read from
+ *  the plane that holds it (#21): money op types live in the Back Office. */
+export function useApproval(id: string | null, opType: string) {
   return useQuery({
     queryKey: notificationKeys.approval(id ?? ''),
-    queryFn: () => apiGet<QueueRow>(`/api/approvals/${encodeURIComponent(id ?? '')}`),
+    queryFn: () => apiGet<QueueRow>(`${approvalsBase(planeOfOp(opType))}/${encodeURIComponent(id ?? '')}`),
     enabled: id !== null,
     retry: 1,
   });
@@ -118,8 +125,8 @@ export function useDecideFromNotification(orgId: string) {
   const qc = useQueryClient();
   const done = useInvalidate();
   return useMutation({
-    mutationFn: (d: { approvalId: string; approve: boolean; reason: string }) =>
-      apiPost<void>(`/api/approvals/${encodeURIComponent(d.approvalId)}/${d.approve ? 'approve' : 'reject'}`,
+    mutationFn: (d: { approvalId: string; opType: string; approve: boolean; reason: string }) =>
+      apiPost<void>(`${approvalsBase(planeOfOp(d.opType))}/${encodeURIComponent(d.approvalId)}/${d.approve ? 'approve' : 'reject'}`,
         { reason: d.reason }),
     retry: 0,
     onSettled: () => {

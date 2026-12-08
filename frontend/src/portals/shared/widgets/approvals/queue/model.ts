@@ -26,6 +26,49 @@ export interface QueueRow {
 
 export type StatusFilter = 'PENDING_CHECKER' | 'ALL';
 
+/**
+ * The trust plane that holds an approval (#21 ADR-0001 §8.2 step 4). Money approvals live in the
+ * Back Office (`/api/backoffice/approvals`), everything else in Engagement (`/api/approvals`). The
+ * inbox lists both; each decision goes to the plane its row came from.
+ */
+export type Plane = 'engagement' | 'backoffice';
+
+/** A queue row and the plane it was read from (client-side tag, not a wire field). */
+export interface PlaneRow extends QueueRow {
+  plane: Plane;
+}
+
+/** Op types the Back Office owns (V47 moved them there). Used only where a row's source list is
+ *  unknown — a notification points at an approval by id and op type. */
+export const MONEY_OP_TYPES: readonly string[] = ['JE_POSTING', 'BANK_ACCOUNT_CREATE', 'INVOICE_VOID'];
+
+export function planeOfOp(operationType: string): Plane {
+  return MONEY_OP_TYPES.includes(operationType) ? 'backoffice' : 'engagement';
+}
+
+/**
+ * One inbox from both planes: newest request first, ties by id so the order is stable. A plane
+ * that did not answer contributes nothing (the widget says so; it never invents rows).
+ */
+export function mergeQueues(engagement: QueueRow[] | undefined, money: QueueRow[] | undefined): PlaneRow[] {
+  const rows: PlaneRow[] = [
+    ...(engagement ?? []).map((r) => ({ ...r, plane: 'engagement' as const })),
+    ...(money ?? []).map((r) => ({ ...r, plane: 'backoffice' as const })),
+  ];
+  return rows.sort((a, b) => (b.requestedAt.localeCompare(a.requestedAt)) || a.id.localeCompare(b.id));
+}
+
+/** The command a decision on this row uses — the plane that owns the approval decides it. */
+export function decisionCommand(plane: Plane, approve: boolean): string {
+  const base = plane === 'backoffice' ? 'approvals.queue.money' : 'approvals.queue';
+  return `${base}.${approve ? 'approve' : 'reject'}`;
+}
+
+/** The manifest action a decision control carries (data-action), per plane. */
+export function decisionAction(plane: Plane, approve: boolean): string {
+  return `approval.${plane === 'backoffice' ? 'money.' : ''}${approve ? 'approve' : 'reject'}`;
+}
+
 const OP_LABEL: Record<string, string> = {
   USER_CREATE: 'New user',
   USER_UPDATE: 'User change',
@@ -108,6 +151,7 @@ export function proposalLines(payload: string | null): Array<[string, string]> {
 export const approvalKeys = {
   all: ['approvals'] as const,
   list: (orgId: string, status: StatusFilter) => ['approvals', orgId, 'list', status] as const,
+  money: (orgId: string, status: StatusFilter) => ['approvals', orgId, 'money', status] as const,
 };
 
 export function useQueue(port: WidgetDataPortLike, orgId: string, status: StatusFilter) {
@@ -121,8 +165,21 @@ export function useQueue(port: WidgetDataPortLike, orgId: string, status: Status
   });
 }
 
+/** The Back Office's money approvals (journal postings, payees, invoice voids). */
+export function useMoneyQueue(port: WidgetDataPortLike, orgId: string, status: StatusFilter) {
+  return useQuery({
+    queryKey: approvalKeys.money(orgId, status),
+    queryFn: () => port.request<QueueRow[]>('approvals.queue.money', {
+      tenantId: orgId, size: '100', ...(status === 'ALL' ? {} : { status }),
+    }),
+    enabled: orgId !== '',
+    placeholderData: (prev) => prev,
+  });
+}
+
 export interface Decision {
   id: string;
+  plane: Plane;
   approve: boolean;
   reason: string;
 }
@@ -131,7 +188,7 @@ export interface Decision {
 export function useDecide(port: WidgetDataPortLike, orgId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (d: Decision) => port.command<unknown>(d.approve ? 'approvals.queue.approve' : 'approvals.queue.reject',
+    mutationFn: (d: Decision) => port.command<unknown>(decisionCommand(d.plane, d.approve),
       { reason: d.reason }, { id: d.id }),
     retry: 0,
     onSettled: () => {
@@ -140,6 +197,8 @@ export function useDecide(port: WidgetDataPortLike, orgId: string) {
       void qc.invalidateQueries({ queryKey: ['users', 'org', orgId] });
       void qc.invalidateQueries({ queryKey: ['rbac', orgId] });
       void qc.invalidateQueries({ queryKey: ['journal', orgId] });
+      void qc.invalidateQueries({ queryKey: ['bank-accounts', orgId] });
+      void qc.invalidateQueries({ queryKey: ['invoices', orgId] });
     },
   });
 }

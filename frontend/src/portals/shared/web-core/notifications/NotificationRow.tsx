@@ -62,7 +62,7 @@ export function NotificationRow({ item, orgId, expanded, onToggle, onDecided, on
       {failure && <div className="mt-2"><Alert kind="bad">{toProblem(failure).message}</Alert></div>}
 
       {expanded && isApproval && (
-        <ApprovalFromNotification approvalId={item.resourceId} orgId={orgId} onDecided={onDecided} />
+        <ApprovalFromNotification approvalId={item.resourceId} opType={item.opType} orgId={orgId} onDecided={onDecided} />
       )}
 
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2">

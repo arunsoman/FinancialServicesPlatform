@@ -35,7 +35,7 @@ export interface CatalogOp {
   risk: string;
   title: string;
   component: string;
-  /** 'core' | 'plugin:<code>' */
+  /** 'core' | 'core-backoffice' | 'plugin:<code>' */
   origin: string;
   /** repo-relative file[:line] of the handler (or manifest) */
   where: string;
@@ -247,10 +247,28 @@ function stamp(files: string[]): string {
   return `${files.length}:${newest}`;
 }
 
+/**
+ * The trust planes' Java sources (#21 ADR-0001 §8.2). core-kernel's controllers (approvals, audit)
+ * are served by BOTH planes, each under its own base (`${fsp.plane.api-base:/v1}`), so they are
+ * listed once per plane.
+ */
+const PLANE_API_BASE = '${fsp.plane.api-base:/v1}';
+const MODULES: { dir: string; planes: { origin: string; apiBase: string }[] }[] = [
+  { dir: 'core', planes: [{ origin: 'core', apiBase: '/v1' }] },
+  { dir: 'core-kernel', planes: [{ origin: 'core', apiBase: '/v1' }, { origin: 'core-backoffice', apiBase: '/v1/backoffice' }] },
+  { dir: 'core-backoffice', planes: [{ origin: 'core-backoffice', apiBase: '/v1/backoffice' }] },
+];
+
 export function scanCatalog(repoRoot: string): CatalogOp[] {
-  const coreDir = join(repoRoot, 'backend', 'core', 'src', 'main', 'java');
   const pluginsDir = join(repoRoot, 'backend', 'plugins');
-  const javaFiles = walk(coreDir);
+  const planeOf = new Map<string, { origin: string; apiBase: string }[]>();
+  const javaFiles: string[] = [];
+  for (const m of MODULES) {
+    for (const f of walk(join(repoRoot, 'backend', m.dir, 'src', 'main', 'java'))) {
+      javaFiles.push(f);
+      planeOf.set(f, m.planes);
+    }
+  }
   const manifests = existsSync(pluginsDir)
     ? readdirSync(pluginsDir).map((d) => join(pluginsDir, d, 'plugin-manifest.json')).filter(existsSync)
     : [];
@@ -261,7 +279,8 @@ export function scanCatalog(repoRoot: string): CatalogOp[] {
   const ops: CatalogOp[] = [];
 
   for (const file of javaFiles) {
-    const raw = readFileSync(file, 'utf8');
+   for (const plane of planeOf.get(file) ?? []) {
+    const raw = readFileSync(file, 'utf8').split(PLANE_API_BASE).join(plane.apiBase);
     if (!raw.includes('@FspOperation') || !/@(Rest)?Controller\b/.test(raw)) continue;
     const src = stripComments(raw);
     const rel = relative(repoRoot, file);
@@ -326,7 +345,7 @@ export function scanCatalog(repoRoot: string): CatalogOp[] {
         risk: a['risk'] ? lastSeg(a['risk']) : 'READ',
         title: str('title'),
         component: str('component'),
-        origin: 'core',
+        origin: plane.origin,
         where: `${rel}:${src.slice(0, m.index).split('\n').length}`,
         handler: `${className}.${sigM?.[2] ?? '?'}`,
         params,
@@ -334,6 +353,7 @@ export function scanCatalog(repoRoot: string): CatalogOp[] {
         returns: sigM?.[1] ?? null,
       });
     }
+   }
   }
 
   for (const mf of manifests) {

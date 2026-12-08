@@ -4,11 +4,13 @@ import { format, parseISO } from 'date-fns';
 import { Alert, Button, Chip, KvPair } from '../../../ui/atoms';
 import { useWidgetLink } from '../../../../signed/signed-layout';
 import { ApprovalDecision } from './ApprovalDecision';
-import { blockedText, opLabel, proposalLines, subjectLink } from './model';
-import type { QueueRow } from './model';
+import { blockedText, decisionAction, opLabel, proposalLines, subjectLink } from './model';
+import type { Plane, QueueRow } from './model';
 
 export interface ApprovalCardProps {
   row: QueueRow;
+  /** the trust plane holding the request; money requests are decided in the Back Office */
+  plane: Plane;
   busy: boolean;
   problem: string | null;
   onDecide: (approve: boolean, reason: string) => void;
@@ -35,7 +37,7 @@ const STATUS: Record<QueueRow['status'], { label: string; tone: 'warn' | 'ok' | 
  * decision controls only when the SERVER says this caller may decide; otherwise an explicit
  * blocked state naming why.
  */
-export function ApprovalCard({ row, busy, problem, onDecide, onResetProblem }: ApprovalCardProps) {
+export function ApprovalCard({ row, plane, busy, problem, onDecide, onResetProblem }: ApprovalCardProps) {
   const [mode, setMode] = useState<'idle' | 'approve' | 'reject'>('idle');
   const status = STATUS[row.status];
   const lines = proposalLines(row.payload);
@@ -47,7 +49,7 @@ export function ApprovalCard({ row, busy, problem, onDecide, onResetProblem }: A
   const link = target && to ? { to, label: target.label } : null;
 
   return (
-    <li data-approval-id={row.id} className="rounded-2xl border border-line bg-panel p-4">
+    <li data-approval-id={row.id} data-plane={plane} className="rounded-2xl border border-line bg-panel p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="text-sm font-extrabold">{opLabel(row.operationType)}</div>
@@ -55,7 +57,10 @@ export function ApprovalCard({ row, busy, problem, onDecide, onResetProblem }: A
             Requested by <span className="mono">{row.makerName ?? row.makerId.slice(0, 8)}</span> · {when(row.requestedAt)}
           </div>
         </div>
-        <Chip tone={status.tone}>{status.label}</Chip>
+        <div className="flex flex-wrap gap-1">
+          {plane === 'backoffice' && <Chip tone="neutral">Back Office</Chip>}
+          <Chip tone={status.tone}>{status.label}</Chip>
+        </div>
       </div>
 
       {lines.length > 0 && (
@@ -79,8 +84,8 @@ export function ApprovalCard({ row, busy, problem, onDecide, onResetProblem }: A
         {link ? <Link className="text-[12px] font-semibold underline underline-offset-2" to={link.to}>{link.label}</Link> : <span />}
         {row.canDecide && mode === 'idle' && (
           <div className="flex gap-2">
-            <Button variant="ghost" onClick={() => { onResetProblem(); setMode('reject'); }}>Reject</Button>
-            <Button variant="primary" onClick={() => { onResetProblem(); setMode('approve'); }}>Approve</Button>
+            <Button variant="ghost" data-action={decisionAction(plane, false)} onClick={() => { onResetProblem(); setMode('reject'); }}>Reject</Button>
+            <Button variant="primary" data-action={decisionAction(plane, true)} onClick={() => { onResetProblem(); setMode('approve'); }}>Approve</Button>
           </div>
         )}
       </div>

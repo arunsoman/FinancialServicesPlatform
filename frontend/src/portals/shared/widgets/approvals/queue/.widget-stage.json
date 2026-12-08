@@ -1,0 +1,187 @@
+{
+  "id": "approvals.queue",
+  "stage": "ui",
+  "ops": [
+    {
+      "name": "approvals.queue.list",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/approvals",
+      "status": "REUSE",
+      "opId": "approval.queue.read",
+      "permission": "",
+      "risk": "READ"
+    },
+    {
+      "name": "approvals.queue.money",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/backoffice/approvals",
+      "status": "REUSE",
+      "opId": "approval.queue.read",
+      "permission": "",
+      "risk": "READ"
+    },
+    {
+      "name": "approvals.queue.approve",
+      "kind": "command",
+      "method": "POST",
+      "path": "/api/approvals/{id}/approve",
+      "status": "REUSE",
+      "opId": "approval.resolve.approve",
+      "permission": "",
+      "risk": "FOUR_EYES"
+    },
+    {
+      "name": "approvals.queue.reject",
+      "kind": "command",
+      "method": "POST",
+      "path": "/api/approvals/{id}/reject",
+      "status": "REUSE",
+      "opId": "approval.resolve.reject",
+      "permission": "",
+      "risk": "FOUR_EYES"
+    },
+    {
+      "name": "approvals.queue.money.approve",
+      "kind": "command",
+      "method": "POST",
+      "path": "/api/backoffice/approvals/{id}/approve",
+      "status": "REUSE",
+      "opId": "approval.resolve.approve",
+      "permission": "",
+      "risk": "FOUR_EYES"
+    },
+    {
+      "name": "approvals.queue.money.reject",
+      "kind": "command",
+      "method": "POST",
+      "path": "/api/backoffice/approvals/{id}/reject",
+      "status": "REUSE",
+      "opId": "approval.resolve.reject",
+      "permission": "",
+      "risk": "FOUR_EYES"
+    }
+  ],
+  "createdAt": "2026-12-08T22:02:57.117Z",
+  "history": [
+    {
+      "at": "2026-12-08T22:02:57.117Z",
+      "event": "planned",
+      "detail": "Approvals inbox lists Engagement and Back Office (money) four-eyes requests in one list and sends each decision to the plane that owns it (#21 ADR-0001 §8.2 step 4)"
+    },
+    {
+      "at": "2026-12-08T22:02:59.726Z",
+      "event": "verify-failed"
+    },
+    {
+      "at": "2026-12-08T22:03:27.363Z",
+      "event": "verify-failed"
+    },
+    {
+      "at": "2026-12-08T22:03:42.127Z",
+      "event": "verify-failed"
+    },
+    {
+      "at": "2026-12-08T22:03:55.187Z",
+      "event": "verify-failed"
+    },
+    {
+      "at": "2026-12-08T22:04:14.442Z",
+      "event": "verify-ok"
+    },
+    {
+      "at": "2026-12-08T22:05:28.831Z",
+      "event": "e2e-failed",
+      "detail": "workbench"
+    },
+    {
+      "at": "2026-12-08T22:06:15.319Z",
+      "event": "e2e-ok",
+      "detail": "workbench"
+    },
+    {
+      "at": "2026-12-08T22:06:31.399Z",
+      "event": "verify-ok"
+    },
+    {
+      "at": "2026-12-08T22:08:02.082Z",
+      "event": "registered",
+      "detail": "approvals.queue@1.1.0 by platform-admin"
+    },
+    {
+      "at": "2026-12-08T22:11:37.098Z",
+      "event": "e2e-failed",
+      "detail": "workbench+portal"
+    },
+    {
+      "at": "2026-12-08T22:12:21.790Z",
+      "event": "e2e-ok",
+      "detail": "portal"
+    },
+    {
+      "at": "2026-12-08T22:12:33.945Z",
+      "event": "verify-ok"
+    },
+    {
+      "at": "2026-12-08T22:12:47.427Z",
+      "event": "e2e-ok",
+      "detail": "workbench+portal"
+    }
+  ],
+  "requirement": "Approvals inbox lists Engagement and Back Office (money) four-eyes requests in one list and sends each decision to the plane that owns it (#21 ADR-0001 §8.2 step 4)",
+  "verify": {
+    "at": "2026-12-08T22:12:33.945Z",
+    "ok": true,
+    "uiHash": "14e6f616155a8c92",
+    "steps": [
+      {
+        "step": "operations + code rules",
+        "ok": true
+      },
+      {
+        "step": "widgets:check",
+        "ok": true
+      },
+      {
+        "step": "tsc --noEmit (widget scope)",
+        "ok": true
+      },
+      {
+        "step": "eslint",
+        "ok": true
+      },
+      {
+        "step": "vitest",
+        "ok": true
+      },
+      {
+        "step": "widgets:skill fresh (warning only in stage 1)",
+        "ok": true
+      }
+    ]
+  },
+  "e2e": {
+    "workbench": {
+      "at": "2026-12-08T22:12:47.427Z",
+      "ok": true,
+      "uiHash": "14e6f616155a8c92"
+    },
+    "portal": {
+      "at": "2026-12-08T22:12:47.427Z",
+      "ok": true,
+      "uiHash": "14e6f616155a8c92",
+      "live": false
+    }
+  },
+  "registered": {
+    "at": "2026-12-08T22:08:02.010Z",
+    "version": "1.1.0",
+    "by": "platform-admin",
+    "uiHash": "14e6f616155a8c92"
+  },
+  "screen": {
+    "portalPath": "/admin",
+    "user": "platform-admin"
+  }
+}
