@@ -73,10 +73,14 @@ Unset = `INTERNAL_PLANE_CLOSED credential_not_configured` (and gateway won't boo
 | `FSP_INTERNAL_CREDENTIAL_EMI` | emi | core, gateway, recon-worker |
 | `FSP_INTERNAL_CREDENTIAL_PSP` | psp | gateway, recon-worker |
 | `FSP_INTERNAL_CREDENTIAL_IDP` | idp | gateway |
+| `FSP_INTERNAL_CREDENTIAL_BO` | core-backoffice (`/v1` money routes) | gateway |
+| `FSP_PLANE_CREDENTIAL_BO` | core-backoffice (peer paths only: plane events) | core |
+| `FSP_PLANE_CREDENTIAL_ENGAGEMENT` | core (peer paths only: plane events, PDP) | core-backoffice |
 
 Dev default value (matches `infrastructure/docker-compose.yml` fallback): **`dev-internal-credential`**
-(every variable gets that same value in dev). Export **all five** on every launching shell — services ignore
-the vars that aren't theirs.
+(every variable gets that same value in dev). Export **all of them** on every launching shell — services ignore
+the vars that aren't theirs. Since #21 Phase 3 the ledger runs in its own service, **core-backoffice** (:8091,
+database role `fsp_bo_app`); start it right after core — the gateway routes every money path to it.
 
 ---
 
@@ -98,6 +102,8 @@ export FSP_INTERNAL_CREDENTIAL_CORE=$FSP_INTERNAL_CREDENTIAL
 export FSP_INTERNAL_CREDENTIAL_EMI=$FSP_INTERNAL_CREDENTIAL
 export FSP_INTERNAL_CREDENTIAL_PSP=$FSP_INTERNAL_CREDENTIAL
 export FSP_INTERNAL_CREDENTIAL_IDP=$FSP_INTERNAL_CREDENTIAL
+export FSP_INTERNAL_CREDENTIAL_BO=$FSP_INTERNAL_CREDENTIAL
+export FSP_PLANE_CREDENTIAL_BO=dev-plane-bo FSP_PLANE_CREDENTIAL_ENGAGEMENT=dev-plane-engagement
 J=~/.sdkman/candidates/java/25.0.5.0+8-tem/bin/java     # NEVER plain `java`
 
 # 3) wave 1 — core + idp
@@ -106,6 +112,10 @@ nohup $J -jar idp/build/libs/idp-0.0.1-SNAPSHOT.jar           --spring.profiles.
 
 # wait until core is green (REQUIRED before gateway)
 for i in $(seq 1 30); do curl -s -o /dev/null -w '%{http_code}' http://localhost:8081/actuator/health | grep -q 200 && break; sleep 4; done
+
+# Back Office (ledger, journals, payees, invoices) — after core has migrated the schema
+nohup $J -jar core-backoffice/build/libs/core-backoffice-0.0.1-SNAPSHOT.jar                      > /tmp/fsp-core-backoffice.log 2>&1 &
+for i in $(seq 1 30); do curl -s -o /dev/null -w '%{http_code}' http://localhost:8091/actuator/health | grep -q 200 && break; sleep 4; done
 
 # 4) wave 2 — emi, psp, bff, recon
 nohup $J -jar emi/build/libs/emi-0.0.1-SNAPSHOT.jar           --spring.profiles.active=demo-emi   > /tmp/fsp-emi.log     2>&1 &
@@ -131,6 +141,9 @@ $env:FSP_INTERNAL_CREDENTIAL_CORE  = "dev-internal-credential"
 $env:FSP_INTERNAL_CREDENTIAL_EMI   = "dev-internal-credential"
 $env:FSP_INTERNAL_CREDENTIAL_PSP   = "dev-internal-credential"
 $env:FSP_INTERNAL_CREDENTIAL_IDP   = "dev-internal-credential"
+$env:FSP_INTERNAL_CREDENTIAL_BO    = "dev-internal-credential"
+$env:FSP_PLANE_CREDENTIAL_BO         = "dev-plane-bo"
+$env:FSP_PLANE_CREDENTIAL_ENGAGEMENT = "dev-plane-engagement"
 
 # wave 1
 Start-Process -NoNewWindow java -ArgumentList '-jar','core\build\libs\core-0.0.1-SNAPSHOT.jar','--spring.profiles.active=demo'   -RedirectStandardOutput core.log   -RedirectStandardError core-err.log

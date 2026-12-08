@@ -59,11 +59,11 @@ jobs:
         run: |
           # every backend/plugins/<code>/ with a plugin-manifest.json is a plugin (gen-plugins.py)
           plugins=$(for f in plugins/*/plugin-manifest.json; do basename "$(dirname "$f")"; done)
-          tasks=(:core:bootJar :idp:bootJar :gateway:bootJar :bff:bootJar)
+          tasks=(:core:bootJar :core-backoffice:bootJar :idp:bootJar :gateway:bootJar :bff:bootJar)
           for p in $plugins; do tasks+=(":plugins:$p:bootJar"); done
           ./gradlew --no-daemon "${tasks[@]}"
           mkdir -p ../.image/jars
-          for m in core idp gateway bff $(for p in $plugins; do echo "plugins/$p"; done); do
+          for m in core core-backoffice idp gateway bff $(for p in $plugins; do echo "plugins/$p"; done); do
             for jar in "$m"/build/libs/*.jar; do
               case "$jar" in *-plain.jar) ;; *) cp "$jar" "../.image/jars/$(basename "$m").jar" ;; esac
             done

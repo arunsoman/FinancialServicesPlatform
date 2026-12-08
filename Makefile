@@ -1,4 +1,4 @@
-.PHONY: db-init backend-plugin-dbs plugin-upgrade help infra-up infra-down infra-init tb-start tb-stop tb-init tb-reset tb-clean backend-core backend-bff frontend-dev frontend-install test-e2e menus-publish clean pki docs-refresh docs-check docs-hook
+.PHONY: backend-core-backoffice db-init backend-plugin-dbs plugin-upgrade help infra-up infra-down infra-init tb-start tb-stop tb-init tb-reset tb-clean backend-core backend-bff frontend-dev frontend-install test-e2e menus-publish clean pki docs-refresh docs-check docs-hook
 
 help:
 	@echo "FSP Phase-0 — available commands"
@@ -9,6 +9,7 @@ help:
 	@echo "  make tb-stop       — stop TigerBeetle server"
 	@echo "  make tb-reset      — reset TigerBeetle data"
 	@echo "  make backend-core  — run core service"
+	@echo "  make backend-core-backoffice — run the Back Office service (ledger; after backend-core)"
 	@echo "  make backend-bff   — run BFF service"
 	@echo "  make frontend-dev  — run React SPA dev server (bun)"
 	@echo "  make frontend-install — install frontend deps (bun)"
@@ -77,6 +78,10 @@ backend-core:
 	@cd backend/core && ../gradlew bootRun
 
 
+# Back Office (#21 Phase 3): ledger, journals, payees, invoices — start after backend-core
+backend-core-backoffice:
+	@cd backend/core-backoffice && ../gradlew bootRun
+
 backend-idp:
 	@cd backend/idp && ../gradlew bootRun
 
@@ -130,7 +135,7 @@ pki:
 	@echo "dev PKI regenerated in infrastructure/pki/dev (gitignored)"
 
 stack-up:
-	docker compose -f infrastructure/docker-compose.yml --profile stack up -d --build core idp gateway bff
+	docker compose -f infrastructure/docker-compose.yml --profile stack up -d --build core core-backoffice idp gateway bff
 
 stack-down:
 	docker compose -f infrastructure/docker-compose.yml --profile stack down

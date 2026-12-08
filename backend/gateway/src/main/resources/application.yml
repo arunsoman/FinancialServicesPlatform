@@ -17,6 +17,9 @@ fsp:
     emi-internal-credential: ${FSP_INTERNAL_CREDENTIAL_EMI:}
     psp-internal-credential: ${FSP_INTERNAL_CREDENTIAL_PSP:}
     idp-internal-credential: ${FSP_INTERNAL_CREDENTIAL_IDP:}
+    # #21 Phase 3: money routes go to the Back Office service, with its own hop secret
+    backoffice-base-url: ${FSP_BO_URL:http://localhost:8091}
+    backoffice-internal-credential: ${FSP_INTERNAL_CREDENTIAL_BO:}
     catalog-refresh-seconds: 60
     max-body-bytes: ${FSP_PROXY_MAX_BODY:1048576}
 logging:

@@ -18,11 +18,11 @@ ROOT="$(git rev-parse --show-toplevel)"
   plugins="$(git -C "$ROOT" ls-tree -d --name-only "$COMMIT" backend/plugins/ | while read -r d; do
     git -C "$ROOT" cat-file -e "$COMMIT:$d/plugin-manifest.json" 2>/dev/null && basename "$d"; done)"
   # shellcheck disable=SC2086
-  for svc in core idp gateway bff $plugins web; do
+  for svc in core core-backoffice idp gateway bff $plugins web; do
     ref="$REG/fsp-$svc:tree-$TREE"
     digest="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest)" || true
     if [ -z "${digest:-}" ] || [ "$digest" = null ]; then echo "missing image $ref" >&2; exit 3; fi
-    echo "FSP_IMAGE_$(echo "$svc" | tr a-z A-Z)=$REG/fsp-$svc@$digest"
+    echo "FSP_IMAGE_$(echo "$svc" | tr 'a-z-' 'A-Z_')=$REG/fsp-$svc@$digest"
   done
   # newest Flyway version this release ships — deploy.sh refuses a normal deploy onto a newer DB
   max="$(git -C "$ROOT" ls-tree --name-only "$COMMIT" backend/core/src/main/resources/db/migration/ \

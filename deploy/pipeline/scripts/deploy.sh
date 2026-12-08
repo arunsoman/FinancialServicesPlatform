@@ -38,7 +38,7 @@ log() { printf '%s [%s] %s\n' "$(date -u +%H:%M:%S)" "$FSP_ENV" "$*"; }
 die() { log "ABORT: $*"; exit 1; }
 
 read -r -a PLUGINS <<<"$FSP_PLUGINS"
-SERVICES=(postgres tigerbeetle core idp gateway bff)
+SERVICES=(postgres tigerbeetle core core-backoffice idp gateway bff)
 for p in "${PLUGINS[@]}"; do SERVICES+=("plugin-$p"); done
 upper() { tr 'a-z-' 'A-Z_' <<<"$1"; }
 container() { # service -> container name
@@ -73,7 +73,8 @@ ensure_plugin_secrets() {
   # FSP_CORE_DB_* / FSP_IDP_DB_PASSWORD / FSP_BO_DB_PASSWORD: least-privilege database roles (#21)
   for n in POSTGRES_PASSWORD FSP_BOOTSTRAP_PASSWORD FSP_PERSON_PASSWORD \
            FSP_INTERNAL_CREDENTIAL FSP_INTERNAL_CREDENTIAL_IDP \
-           FSP_CORE_DB_OWNER_PASSWORD FSP_CORE_DB_PASSWORD FSP_IDP_DB_PASSWORD FSP_BO_DB_PASSWORD; do
+           FSP_CORE_DB_OWNER_PASSWORD FSP_CORE_DB_PASSWORD FSP_IDP_DB_PASSWORD FSP_BO_DB_PASSWORD \
+           FSP_INTERNAL_CREDENTIAL_BO FSP_PLANE_CREDENTIAL_ENGAGEMENT FSP_PLANE_CREDENTIAL_BO; do
     if ! grep -q "^$n=" "$env"; then
       if [ "$FSP_AUTOGEN_SECRETS" = 1 ]; then ensure_env_secret "$env" "$n"; else missing+=("secret $n"); fi
     fi
@@ -235,7 +236,7 @@ snapshot_pre_pipeline() {
   {
     echo "# images of the hand-deployed stack, captured $(date -u +%FT%TZ)"
     local svc var id
-    for svc in core idp gateway bff "${PLUGINS[@]/#/plugin-}"; do
+    for svc in core core-backoffice idp gateway bff "${PLUGINS[@]/#/plugin-}"; do
       var="FSP_IMAGE_$(upper "${svc#plugin-}")"
       id="$(docker inspect -f '{{.Image}}' "$(container "$svc")" 2>/dev/null)" || continue   # plugin not deployed before
       docker tag "$id" "$FSP_PREFIX-pre-pipeline/$svc:snapshot"

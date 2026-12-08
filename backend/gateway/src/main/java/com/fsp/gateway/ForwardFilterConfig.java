@@ -156,7 +156,9 @@ public class ForwardFilterConfig {
             // Platform-service routes (emi/psp) come from the services' own descriptors.
             java.util.Optional<CatalogRouteTable.ServiceOp> serviceOp =
                 coreSide ? catalog.matchService(method, path) : java.util.Optional.empty();
-            if (coreSide && pluginOp.isEmpty() && serviceOp.isEmpty() && !catalog.matches(method, path)) {
+            // Money routes (#21 Phase 3): the Back Office's own catalog, inside its fixed route family.
+            boolean backOffice = coreSide && catalog.matchesBackOffice(method, path);
+            if (coreSide && !backOffice && pluginOp.isEmpty() && serviceOp.isEmpty() && !catalog.matches(method, path)) {
                 log.warn("gateway_route_rejected method={} path={}", method, path);
                 problem(response, 404, "ROUTE_NOT_IN_CATALOG",
                     "route is not a published FSP operation (catalog digest " + catalog.digest() + ")");
@@ -181,8 +183,9 @@ public class ForwardFilterConfig {
                 boolean machine = claims.userId() != null && claims.userId().startsWith("client:");
                 MDC.put("userId", machine ? claims.userId() : claims.userId());
                 MDC.put("tenantId", claims.tenantId());
-                log.info("gateway_forward method={} path={} user={} tenant={} plane={}",
-                    method, path, claims.userId(), claims.tenantId(), machine ? "MACHINE" : "PERSON");
+                log.info("gateway_forward method={} path={} user={} tenant={} plane={} upstream={}",
+                    method, path, claims.userId(), claims.tenantId(), machine ? "MACHINE" : "PERSON",
+                    backOffice ? "backoffice" : "engagement");
                 String idem = request.getHeader("Idempotency-Key");
                 String trace = request.getHeader("X-Correlation-Id");
                 if (trace == null || trace.isBlank()) {
@@ -223,7 +226,8 @@ public class ForwardFilterConfig {
                     }
                     // Red-team P0 fix: per-target hop credentials — each upstream gets ITS OWN
                     // secret (core/EMI/PSP); the gateway holds only its own view of each.
-                    upstream.set("X-FSP-Internal-Credential", targetCredential(serviceOp));
+                    upstream.set("X-FSP-Internal-Credential",
+                        backOffice ? props.getBackofficeInternalCredential() : targetCredential(serviceOp));
                     upstream.set("X-FSP-Tenant-Id", claims.tenantId());
                     upstream.set("X-FSP-Client-Id", claims.clientId());
                     if (machine) {
@@ -287,8 +291,9 @@ public class ForwardFilterConfig {
             // /v1/emi/** (and later /v1/psp/**) routes forward to the owning service.
             String targetBase;
             if (coreSide) {
-                targetBase = pluginOp.map(CatalogRouteTable.PluginOp::baseUrl).orElse(
-                    serviceOp.map(CatalogRouteTable.ServiceOp::baseUrl).orElse(props.getCoreBaseUrl()));
+                targetBase = backOffice ? props.getBackofficeBaseUrl()
+                    : pluginOp.map(CatalogRouteTable.PluginOp::baseUrl).orElse(
+                        serviceOp.map(CatalogRouteTable.ServiceOp::baseUrl).orElse(props.getCoreBaseUrl()));
             } else {
                 targetBase = props.getIdpBaseUrl();
             }

@@ -260,6 +260,9 @@ credentials** (no shared god-key — red-team hardening): generate one secret pe
 | `FSP_INTERNAL_CREDENTIAL_EMI` | emi | core (core→EMI money hop), gateway (`/v1/emi/**`), recon-worker |
 | `FSP_INTERNAL_CREDENTIAL_PSP` | psp | gateway (`/v1/psp/**`), recon-worker |
 | `FSP_INTERNAL_CREDENTIAL_IDP` | idp | gateway (`/idp/policy/**` hop) |
+| `FSP_INTERNAL_CREDENTIAL_BO` | core-backoffice | gateway (money routes: books, journals, payees, invoices, SKU orders, `/v1/backoffice/**`) |
+| `FSP_PLANE_CREDENTIAL_BO` | core-backoffice, peer paths only | core (plane events) |
+| `FSP_PLANE_CREDENTIAL_ENGAGEMENT` | core, peer paths only | core-backoffice (plane events, PDP) |
 
 If a service's variable is unset, its internal plane is **fail-closed** (`INTERNAL_PLANE_CLOSED`
 / 401) — never open.
@@ -307,7 +310,7 @@ are initialized with `fsp.security.default-person-password` — env
 
 | What | Default | Where set |
 |---|---|---|
-| Postgres users / passwords | superuser `fsp` / `fsp` — **no service uses it** (#21). core runtime `fsp_core_app`, core Flyway `fsp_core_owner`, IdP `fsp_idp_app` (dev password = role name; created by `make infra-up` / `infrastructure/db/fsp-platform-roles.sql`). Plugin DBs: `fsp_plugin_kyc` / `fsp_plugin_kyc`. BFF: no database credential. | `infrastructure/docker-compose.yml`, `infrastructure/db/` |
+| Postgres users / passwords | superuser `fsp` / `fsp` — **no service uses it** (#21). core runtime `fsp_core_app`, core Flyway `fsp_core_owner`, IdP `fsp_idp_app`, Back Office `fsp_bo_app` (`back_office` schema only) (dev password = role name; created by `make infra-up` / `infrastructure/db/fsp-platform-roles.sql`). Plugin DBs: `fsp_plugin_kyc` / `fsp_plugin_kyc`. BFF: no database credential. | `infrastructure/docker-compose.yml`, `infrastructure/db/` |
 | Internal hop credentials (per target) | none — must be injected | `FSP_INTERNAL_CREDENTIAL` (core), `FSP_INTERNAL_CREDENTIAL_EMI`, `FSP_INTERNAL_CREDENTIAL_PSP`, `FSP_INTERNAL_CREDENTIAL_IDP`; callers carry the matching per-target secret (table §5). Unset = fail-closed |
 | TLS identity password | `fsp-dev` | env `FSP_TLS_PASSWORD` (`make pki`) |
 | IdP key pin | — | signing key is a mounted file, not a password |

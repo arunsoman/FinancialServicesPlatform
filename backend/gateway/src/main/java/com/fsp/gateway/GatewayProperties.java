@@ -22,6 +22,14 @@ public final class GatewayProperties {
     private String pspInternalCredential = "";
     /** Outbound hop to the IdP policy surface. */
     private String idpInternalCredential = "";
+    /** #21 Phase 3: the Back Office service (core-backoffice) and the gateway's hop secret for it. */
+    private String backofficeBaseUrl = "http://localhost:8091";
+    private String backofficeInternalCredential = "";
+
+    public String getBackofficeBaseUrl() { return backofficeBaseUrl; }
+    public void setBackofficeBaseUrl(String v) { this.backofficeBaseUrl = v; }
+    public String getBackofficeInternalCredential() { return backofficeInternalCredential; }
+    public void setBackofficeInternalCredential(String v) { this.backofficeInternalCredential = v; }
 
     public String getEmiInternalCredential() { return emiInternalCredential; }
     public void setEmiInternalCredential(String v) { this.emiInternalCredential = v; }

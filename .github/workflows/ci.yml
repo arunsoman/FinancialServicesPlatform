@@ -112,10 +112,11 @@ jobs:
           cp deploy/pipeline/compose*.yml /tmp/bundle/
           cd /tmp/bundle
           printf '%s=x\n' POSTGRES_PASSWORD FSP_BOOTSTRAP_PASSWORD FSP_INTERNAL_CREDENTIAL FSP_INTERNAL_CREDENTIAL_IDP FSP_PERSON_PASSWORD \
-            FSP_CORE_DB_OWNER_PASSWORD FSP_CORE_DB_PASSWORD FSP_IDP_DB_PASSWORD \
+            FSP_CORE_DB_OWNER_PASSWORD FSP_CORE_DB_PASSWORD FSP_IDP_DB_PASSWORD FSP_BO_DB_PASSWORD \
+            FSP_INTERNAL_CREDENTIAL_BO FSP_PLANE_CREDENTIAL_ENGAGEMENT FSP_PLANE_CREDENTIAL_BO \
             FSP_PLUGIN_KYC_DB_PASSWORD FSP_PLUGIN_INVENTORY_DB_PASSWORD FSP_PLUGIN_INVENTORY_KEK > /tmp/secrets.env
           . ./plugins.env
-          for s in core idp gateway bff $FSP_PLUGINS; do echo "FSP_IMAGE_${s^^}=example/$s@sha256:$(printf %064d 0)"; done > /tmp/release.env
+          for s in core core-backoffice idp gateway bff $FSP_PLUGINS; do v=${s^^}; echo "FSP_IMAGE_${v//-/_}=example/$s@sha256:$(printf %064d 0)"; done > /tmp/release.env
           for p in $FSP_PLUGINS; do v="FSP_PLUGIN_${p^^}_SECRETS"; for x in ${!v}; do echo "$x=x" >> /tmp/secrets.env; done; done
           for e in staging production; do
             params="$GITHUB_WORKSPACE/deploy/pipeline/env/$e.params"

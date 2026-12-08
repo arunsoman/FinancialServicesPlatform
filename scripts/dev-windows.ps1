@@ -92,7 +92,7 @@ switch ($Command) {
     'status' {
         Write-Host "engine: $CLI $(( & $CLI --version | Select-Object -First 1 ))" -ForegroundColor Cyan
         & $CLI ps -a --filter "name=fsp-" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" 2>$null
-        foreach ($p in 5432, 3000, 8081, 8082, 8090, 8080, 8083, 5173) {
+        foreach ($p in 5432, 3000, 8081, 8091, 8082, 8090, 8080, 8083, 5173) {
             $busy = (Test-NetConnection -ComputerName 127.0.0.1 -Port $p -WarningAction SilentlyContinue).TcpTestSucceeded
             Write-Host ("port {0,-5} {1}" -f $p, $(if ($busy) { 'OPEN' } else { 'closed' }))
         }
@@ -225,6 +225,7 @@ switch ($Command) {
         $services = @(
             @{ Name = 'idp';        Dir = Join-Path $ROOT 'backend\idp';         Rel = '..\gradlew.bat bootRun' },
             @{ Name = 'core';       Dir = Join-Path $ROOT 'backend\core';        Rel = '..\gradlew.bat bootRun' },
+            @{ Name = 'core-backoffice'; Dir = Join-Path $ROOT 'backend\core-backoffice'; Rel = '..\gradlew.bat bootRun' },
             @{ Name = 'gateway';    Dir = Join-Path $ROOT 'backend\gateway';     Rel = '..\gradlew.bat bootRun' },
             @{ Name = 'bff';        Dir = Join-Path $ROOT 'backend\bff';         Rel = '..\gradlew.bat bootRun' },
             @{ Name = 'plugin-kyc'; Dir = Join-Path $ROOT 'backend\plugins\kyc'; Rel = '..\..\gradlew.bat bootRun' }
@@ -254,7 +255,7 @@ switch ($Command) {
         $vite = Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($vite) { Stop-Process -Id $vite.OwningProcess -Force -ErrorAction SilentlyContinue; Write-Host "[down] SPA (vite) stopped" }
         # close leftover java processes on FSP ports (daemons already stopped above)
-        foreach ($p in 8081, 8082, 8090, 8080, 8083) {
+        foreach ($p in 8081, 8091, 8082, 8090, 8080, 8083) {
             $conn = Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
             if ($conn) { Stop-Process -Id $conn.OwningProcess -Force -ErrorAction SilentlyContinue }
         }

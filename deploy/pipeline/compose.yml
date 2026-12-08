@@ -70,7 +70,6 @@ services:
     image: ${FSP_IMAGE_CORE:?release.env must pin core}
     container_name: ${FSP_PREFIX}-core
     restart: unless-stopped
-    security_opt: [seccomp=unconfined]   # TigerBeetle Java client uses io_uring
     environment:
       # least privilege (#21): Flyway as the owner, runtime as the app role — never the superuser
       FSP_CORE_DB_URL: jdbc:postgresql://postgres:5432/fsp
@@ -86,16 +85,48 @@ services:
       FSP_PERSON_PASSWORD: ${FSP_PERSON_PASSWORD:?}
       # held by core + the deploy only: opens POST /internal/release/plugins (blank = closed)
       FSP_RELEASE_CREDENTIAL: ${FSP_RELEASE_CREDENTIAL:-}
-      SPRING_APPLICATION_JSON: '{"fsp":{"tigerbeetle":{"addresses":"${FSP_TB_IP}:3000"},"gateway":{"actor-jwks-url":"http://gateway:8090/.well-known/fsp-actor-jwks"}}}'
+      # #21 Phase 3: the Back Office plane — events out, PDP questions in, each with its own secret
+      FSP_BO_URL: http://core-backoffice:8091
+      FSP_PLANE_CREDENTIAL_BO: ${FSP_PLANE_CREDENTIAL_BO:?}                  # core → core-backoffice
+      FSP_PLANE_CREDENTIAL_ENGAGEMENT: ${FSP_PLANE_CREDENTIAL_ENGAGEMENT:?}  # core-backoffice → core
+      # Engagement has no TigerBeetle client since #21 Phase 3 (core-backoffice owns the ledger)
+      SPRING_APPLICATION_JSON: '{"fsp":{"gateway":{"actor-jwks-url":"http://gateway:8090/.well-known/fsp-actor-jwks"}}}'
     volumes:
       - ${FSP_CONF_DIR:?}/pki:/opt/fsp/pki:ro
     networks: [fsp]
     depends_on:
       postgres: { condition: service_healthy }
-      tigerbeetle: { condition: service_started }
     logging: *logging
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/actuator/health >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 60s
+
+  # Back Office trust plane (#21 ADR-0001, Phase 3): ledger, journals, payees, invoices. Its own
+  # database role (back_office schema only); the only core service that reaches TigerBeetle.
+  core-backoffice:
+    image: ${FSP_IMAGE_CORE_BACKOFFICE:?release.env must pin core-backoffice}
+    container_name: ${FSP_PREFIX}-core-backoffice
+    restart: unless-stopped
+    security_opt: [seccomp=unconfined]   # TigerBeetle Java client uses io_uring
+    environment:
+      FSP_BO_DB_URL: jdbc:postgresql://postgres:5432/fsp
+      FSP_BO_DB_USER: fsp_bo_app
+      FSP_BO_DB_PASSWORD: ${FSP_BO_DB_PASSWORD:?}
+      FSP_INTERNAL_CREDENTIAL_BO: ${FSP_INTERNAL_CREDENTIAL_BO:?}            # gateway → core-backoffice
+      FSP_CORE_URL: http://core:8081
+      FSP_PLANE_CREDENTIAL_ENGAGEMENT: ${FSP_PLANE_CREDENTIAL_ENGAGEMENT:?}  # core-backoffice → core
+      FSP_PLANE_CREDENTIAL_BO: ${FSP_PLANE_CREDENTIAL_BO:?}                  # core → core-backoffice
+      FSP_TB_ADDRESSES: ${FSP_TB_IP}:3000
+    networks: [fsp]
+    depends_on:
+      core: { condition: service_healthy }   # validates the schema core's Flyway just migrated
+      tigerbeetle: { condition: service_started }
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8091/actuator/health >/dev/null 2>&1 || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 60
@@ -137,6 +168,8 @@ services:
       FSP_IDP_ISSUER: https://${FSP_AUTH_HOST}
       FSP_INTERNAL_CREDENTIAL_CORE: ${FSP_INTERNAL_CREDENTIAL:?}     # gateway → core (= core's own secret)
       FSP_INTERNAL_CREDENTIAL_IDP: ${FSP_INTERNAL_CREDENTIAL_IDP:?}  # gateway → idp
+      FSP_BO_URL: http://core-backoffice:8091
+      FSP_INTERNAL_CREDENTIAL_BO: ${FSP_INTERNAL_CREDENTIAL_BO:?}    # gateway → core-backoffice
       SPRING_APPLICATION_JSON: '{"fsp":{"gateway":{"assertion-key":"/opt/fsp/pki/gateway-assertion.pem","assertion-key-create":false}}}'
     volumes:
       - ${FSP_CONF_DIR}/pki:/opt/fsp/pki:ro
@@ -145,6 +178,7 @@ services:
     networks: [fsp]
     depends_on:
       core: { condition: service_healthy }
+      core-backoffice: { condition: service_healthy }
       idp: { condition: service_healthy }
     logging: *logging
     healthcheck:

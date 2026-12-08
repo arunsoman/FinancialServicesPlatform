@@ -33,6 +33,18 @@ public class CatalogRouteTable {
 
     private static final Pattern PLUGIN_PATH = Pattern.compile("^/v1/plugins/([^/]+)/.*$");
 
+    /**
+     * The Back Office's route family (#21 ADR-0001 §6, Phase 3). Fixed here, not taken from any
+     * catalog: inside it ONLY the Back Office's own catalog counts, so a compromised Engagement core
+     * can never claim a money route, and the Back Office can never claim anything outside it.
+     */
+    static final Pattern BACK_OFFICE_FAMILY = Pattern.compile(
+        "^/v1/(backoffice/.*|tenants/[^/]+/(books|journal-entries|journal|bank-accounts|invoices|sku-orders)(/.*)?)$");
+
+    public static boolean inBackOfficeFamily(String path) {
+        return BACK_OFFICE_FAMILY.matcher(path).matches();
+    }
+
     public record Route(String method, String pathTemplate, Pattern matcher, String operationId) {}
 
     /** A plugin-contributed operation from the REGISTERED manifest (core /internal/ops/plugins). */
@@ -47,6 +59,9 @@ public class CatalogRouteTable {
     private final CopyOnWriteArrayList<PluginOp> pluginOps = new CopyOnWriteArrayList<>();
 
     private final CopyOnWriteArrayList<ServiceOp> serviceOps = new CopyOnWriteArrayList<>();
+
+    /** Back Office operations, from core-backoffice's own /internal/ops/catalog (#21 Phase 3). */
+    private final CopyOnWriteArrayList<Route> backOfficeRoutes = new CopyOnWriteArrayList<>();
 
     private final GatewayProperties props;
     private final RestClient rest;
@@ -104,7 +119,12 @@ public class CatalogRouteTable {
                     String path = op.path("pathPattern").asString();
                     String id = op.path("operationId").asString();
                     if (method != null && !method.isBlank() && path.startsWith("/v1/")) {
-                        rebuilt.add(new Route(method, path, compile(path), id));
+                        if (inBackOfficeFamily(path)) {
+                            // Engagement must not claim a money route (it would receive the traffic)
+                            log.warn("gateway_core_op_rejected op={} path={} reason=back_office_family", id, path);
+                        } else {
+                            rebuilt.add(new Route(method, path, compile(path), id));
+                        }
                     }
                 });
                 if (!rebuilt.isEmpty()) {
@@ -126,6 +146,7 @@ public class CatalogRouteTable {
         }
         refreshPluginUrls();
         refreshServiceOps();
+        refreshBackOffice();
         if (!refreshed && routes.isEmpty()) {
             log.warn("gateway_refresh_no_routes core={}", props.getCoreBaseUrl());
         }
@@ -197,9 +218,52 @@ public class CatalogRouteTable {
             r.matcher().matcher(path).matches() && r.method().equalsIgnoreCase(method));
     }
 
-    /** The plugin operation a request maps to — never a core catalog route (core wins). */
+    /** A Back Office operation (money): routed to core-backoffice, never to core. */
+    public boolean matchesBackOffice(String method, String path) {
+        return inBackOfficeFamily(path) && backOfficeRoutes.stream().anyMatch(r ->
+            r.matcher().matcher(path).matches() && r.method().equalsIgnoreCase(method));
+    }
+
+    public int backOfficeRoutesCount() { return backOfficeRoutes.size(); }
+
+    /**
+     * Fetch the Back Office's catalog. Same trust model as core's: only explicit-method /v1 operations,
+     * and only inside {@link #BACK_OFFICE_FAMILY}. A failed refresh keeps the last good table (money
+     * routes do not flap to 404 on one missed poll); nothing outside the family is ever routed there.
+     */
+    private void refreshBackOffice() {
+        try {
+            ResponseEntity<String> res = rest.method(HttpMethod.GET)
+                .uri(props.getBackofficeBaseUrl() + "/internal/ops/catalog")
+                .header("X-FSP-Internal-Credential", props.getBackofficeInternalCredential())
+                .retrieve().toEntity(String.class);
+            if (!res.getStatusCode().is2xxSuccessful() || res.getBody() == null) {
+                log.warn("gateway_backoffice_catalog_fetch_failed status={}", res.getStatusCode().value());
+                return;
+            }
+            var root = new tools.jackson.databind.ObjectMapper().readTree(res.getBody());
+            List<Route> rebuilt = new java.util.ArrayList<>();
+            root.path("operations").forEach(op -> {
+                String method = op.path("method").asString().toUpperCase();
+                String path = op.path("pathPattern").asString();
+                String id = op.path("operationId").asString();
+                if (!method.isBlank() && inBackOfficeFamily(path)) {
+                    rebuilt.add(new Route(method, path, compile(path), id));
+                } else {
+                    log.warn("gateway_backoffice_op_rejected op={} path={} reason=outside_family", id, path);
+                }
+            });
+            backOfficeRoutes.clear();
+            backOfficeRoutes.addAll(rebuilt);
+            log.info("gateway_backoffice_catalog_updated operations={}", rebuilt.size());
+        } catch (Exception e) {
+            log.warn("gateway_backoffice_catalog_refresh_failed detail={}", e.getMessage());
+        }
+    }
+
+    /** The plugin operation a request maps to — never a core or Back Office route (they win). */
     public java.util.Optional<PluginOp> matchPlugin(String method, String path) {
-        if (matches(method, path)) return java.util.Optional.empty();
+        if (matches(method, path) || inBackOfficeFamily(path)) return java.util.Optional.empty();
         return pluginOps.stream()
             .filter(o -> o.method().equalsIgnoreCase(method) && o.matcher().matcher(path).matches())
             .findFirst();
@@ -207,7 +271,7 @@ public class CatalogRouteTable {
 
     /** The platform-service operation a request maps to — never core/plugin routes (they win). */
     public java.util.Optional<ServiceOp> matchService(String method, String path) {
-        if (matches(method, path)) return java.util.Optional.empty();
+        if (matches(method, path) || inBackOfficeFamily(path)) return java.util.Optional.empty();
         return serviceOps.stream()
             .filter(o -> o.method().equalsIgnoreCase(method) && o.matcher().matcher(path).matches())
             .findFirst();

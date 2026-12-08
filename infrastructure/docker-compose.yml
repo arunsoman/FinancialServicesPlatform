@@ -33,11 +33,36 @@ services:
       FSP_CORE_DB_URL: jdbc:postgresql://postgres:5432/fsp   # Flyway as owner, runtime as app (#21)
       FSP_BOOTSTRAP_PASSWORD: ${FSP_BOOTSTRAP_PASSWORD:-fsp-admin}
       FSP_INTERNAL_CREDENTIAL: ${FSP_INTERNAL_CREDENTIAL:-dev-internal-credential}
+      FSP_BO_URL: http://core-backoffice:8091
+      FSP_PLANE_CREDENTIAL_BO: ${FSP_PLANE_CREDENTIAL_BO:-dev-plane-bo}
+      FSP_PLANE_CREDENTIAL_ENGAGEMENT: ${FSP_PLANE_CREDENTIAL_ENGAGEMENT:-dev-plane-engagement}
     ports:
       - "8081:8081"
     depends_on:
       postgres:
         condition: service_healthy
+
+  # Back Office trust plane (#21 Phase 3): ledger, journals, payees, invoices — role fsp_bo_app
+  core-backoffice:
+    profiles: ["stack"]
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.core-backoffice
+    image: fsp/core-backoffice:latest
+    container_name: fsp-core-backoffice
+    environment:
+      FSP_BO_DB_URL: jdbc:postgresql://postgres:5432/fsp
+      FSP_INTERNAL_CREDENTIAL_BO: ${FSP_INTERNAL_CREDENTIAL:-dev-internal-credential}
+      FSP_CORE_URL: http://core:8081
+      FSP_PLANE_CREDENTIAL_BO: ${FSP_PLANE_CREDENTIAL_BO:-dev-plane-bo}
+      FSP_PLANE_CREDENTIAL_ENGAGEMENT: ${FSP_PLANE_CREDENTIAL_ENGAGEMENT:-dev-plane-engagement}
+      FSP_TB_ADDRESSES: host.docker.internal:3000
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8091:8091"
+    depends_on:
+      - core
 
   idp:
     profiles: ["stack"]
@@ -72,10 +97,13 @@ services:
       FSP_IDP_URL: http://idp:8082
       FSP_IDP_ISSUER: ${FSP_IDP_ISSUER:-https://idp.fsp.local}
       FSP_INTERNAL_CREDENTIAL: ${FSP_INTERNAL_CREDENTIAL:-dev-internal-credential}
+      FSP_BO_URL: http://core-backoffice:8091
+      FSP_INTERNAL_CREDENTIAL_BO: ${FSP_INTERNAL_CREDENTIAL:-dev-internal-credential}
     ports:
       - "8090:8090"
     depends_on:
       - core
+      - core-backoffice
       - idp
 
   bff:
