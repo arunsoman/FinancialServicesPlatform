@@ -4,7 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.servlet.HandlerInterceptor;
-import com.fsp.core.rbac.PermissionService;
+import com.fsp.core.common.Pdp;
 import org.springframework.web.servlet.HandlerMapping;
 
 import java.util.Map;
@@ -26,9 +26,9 @@ import java.util.UUID;
 @Slf4j
 public class FspOperationInterceptor implements HandlerInterceptor {
 
-    private final PermissionService permissions;
+    private final Pdp permissions;
 
-    public FspOperationInterceptor(PermissionService permissions) {
+    public FspOperationInterceptor(Pdp permissions) {
         this.permissions = permissions;
     }
 

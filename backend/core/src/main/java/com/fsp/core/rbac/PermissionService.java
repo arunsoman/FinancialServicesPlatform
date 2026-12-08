@@ -25,7 +25,7 @@ import java.util.UUID;
  */
 @Slf4j
 @Service
-public class PermissionService {
+public class PermissionService implements com.fsp.core.common.Pdp {
 
     private final RbacRepository rbacRepository;
     private final RoleRepository roleRepository;

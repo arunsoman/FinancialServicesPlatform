@@ -15,7 +15,6 @@ import com.fsp.core.common.KeyLocks;
 import com.fsp.core.identity.Person;
 import com.fsp.core.identity.PersonRepository;
 import com.fsp.core.outbox.OutboxService;
-import com.fsp.core.plugin.registry.PluginTypeRepository;
 import com.fsp.core.rbac.PermissionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,8 +43,8 @@ class ApprovalServiceGovernanceTest {
         permissions = mock(PermissionService.class);
         persons = mock(PersonRepository.class);
         svc = new ApprovalService(repo, permissions, new KeyLocks(), mock(AuditService.class), mock(OutboxService.class),
-            List.of(), persons, mock(PluginTypeRepository.class), mock(PlatformTransactionManager.class),
-            mock(com.fsp.core.notify.NotificationService.class));
+            List.of(), new com.fsp.core.identity.PersonApprovalPeople(persons), Optional.empty(), mock(PlatformTransactionManager.class),
+            new com.fsp.core.notify.ApprovalNotifications(mock(com.fsp.core.notify.NotificationService.class)));
         when(persons.findById(MAKER_ID)).thenReturn(Optional.of(person(MAKER_ID, "maker", false)));
         when(persons.findById(CHECKER_ID)).thenReturn(Optional.of(person(CHECKER_ID, "checker", true)));
         when(permissions.effectiveKeys(any(), any())).thenReturn(Set.of("user.manage", "role.manage"));
@@ -102,8 +101,8 @@ class ApprovalServiceGovernanceTest {
             @Override public void apply(ApprovalRequest a, boolean ok, Actor c, String r) { }
         };
         ApprovalService withJe = new ApprovalService(repo, permissions, new KeyLocks(), mock(AuditService.class),
-            mock(OutboxService.class), List.of(je), persons, mock(PluginTypeRepository.class), txm,
-            mock(com.fsp.core.notify.NotificationService.class));
+            mock(OutboxService.class), List.of(je), new com.fsp.core.identity.PersonApprovalPeople(persons), Optional.empty(), txm,
+            new com.fsp.core.notify.ApprovalNotifications(mock(com.fsp.core.notify.NotificationService.class)));
         ApprovalRequest row = row(ApprovalRequest.OpType.JE_POSTING);
         when(repo.findById(row.id)).thenReturn(Optional.of(row));
         when(permissions.effectiveKeys(any(), any())).thenReturn(Set.of("je.approve"));
@@ -124,8 +123,8 @@ class ApprovalServiceGovernanceTest {
             @Override public boolean atomicWithResolution() { return true; }
         };
         ApprovalService withRole = new ApprovalService(repo, permissions, new KeyLocks(), mock(AuditService.class),
-            mock(OutboxService.class), List.of(role), persons, mock(PluginTypeRepository.class), txm,
-            mock(com.fsp.core.notify.NotificationService.class));
+            mock(OutboxService.class), List.of(role), new com.fsp.core.identity.PersonApprovalPeople(persons), Optional.empty(), txm,
+            new com.fsp.core.notify.ApprovalNotifications(mock(com.fsp.core.notify.NotificationService.class)));
         ApprovalRequest row = row(ApprovalRequest.OpType.ROLE_UPDATE);
         when(repo.findById(row.id)).thenReturn(Optional.of(row));
 
@@ -139,8 +138,8 @@ class ApprovalServiceGovernanceTest {
     void decisionResolvesEveryCheckersNotification() {
         com.fsp.core.notify.NotificationService notifications = mock(com.fsp.core.notify.NotificationService.class);
         ApprovalService withNotify = new ApprovalService(repo, permissions, new KeyLocks(), mock(AuditService.class),
-            mock(OutboxService.class), List.of(), persons, mock(PluginTypeRepository.class),
-            mock(PlatformTransactionManager.class), notifications);
+            mock(OutboxService.class), List.of(), new com.fsp.core.identity.PersonApprovalPeople(persons), Optional.empty(),
+            mock(PlatformTransactionManager.class), new com.fsp.core.notify.ApprovalNotifications(notifications));
         ApprovalRequest row = row(ApprovalRequest.OpType.USER_UPDATE);
         when(repo.findById(row.id)).thenReturn(Optional.of(row));
 
@@ -174,8 +173,8 @@ class ApprovalServiceGovernanceTest {
             @Override public boolean atomicWithResolution() { return true; }
         };
         ApprovalService withBranch = new ApprovalService(repo, permissions, new KeyLocks(), mock(AuditService.class),
-            mock(OutboxService.class), List.of(branch), persons, mock(PluginTypeRepository.class), txm,
-            mock(com.fsp.core.notify.NotificationService.class));
+            mock(OutboxService.class), List.of(branch), new com.fsp.core.identity.PersonApprovalPeople(persons), Optional.empty(), txm,
+            new com.fsp.core.notify.ApprovalNotifications(mock(com.fsp.core.notify.NotificationService.class)));
         ApprovalRequest row = row(ApprovalRequest.OpType.BRANCH_CREATE);
         when(repo.findById(row.id)).thenReturn(Optional.of(row));
         Actor checker = new Actor(CHECKER_ID, "checker", TENANT);
@@ -198,8 +197,8 @@ class ApprovalServiceGovernanceTest {
             @Override public boolean atomicWithResolution() { return true; }
         };
         ApprovalService withBranch = new ApprovalService(repo, permissions, new KeyLocks(), mock(AuditService.class),
-            mock(OutboxService.class), List.of(branch), persons, mock(PluginTypeRepository.class),
-            mock(PlatformTransactionManager.class), mock(com.fsp.core.notify.NotificationService.class));
+            mock(OutboxService.class), List.of(branch), new com.fsp.core.identity.PersonApprovalPeople(persons), Optional.empty(),
+            mock(PlatformTransactionManager.class), new com.fsp.core.notify.ApprovalNotifications(mock(com.fsp.core.notify.NotificationService.class)));
         ApprovalRequest row = row(ApprovalRequest.OpType.BRANCH_DELETE);
         when(repo.findById(row.id)).thenReturn(Optional.of(row));
         Actor maker = new Actor(MAKER_ID, "maker", TENANT);

@@ -3,7 +3,7 @@ package com.fsp.core.approval;
 import com.fsp.core.common.Actor;
 import com.fsp.core.common.ApiException;
 import com.fsp.core.common.FspOperation;
-import com.fsp.core.rbac.PermissionService;
+import com.fsp.core.common.Pdp;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,9 +21,9 @@ import java.util.UUID;
 public class ApprovalController {
 
     private final ApprovalService approvalService;
-    private final PermissionService permissions;
+    private final Pdp permissions;
 
-    public ApprovalController(ApprovalService approvalService, PermissionService permissions) {
+    public ApprovalController(ApprovalService approvalService, Pdp permissions) {
         this.approvalService = approvalService;
         this.permissions = permissions;
     }

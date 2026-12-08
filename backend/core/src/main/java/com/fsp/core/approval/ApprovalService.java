@@ -5,7 +5,7 @@ import com.fsp.core.common.ApiException;
 import com.fsp.core.common.HashUtil;
 import com.fsp.core.common.KeyLocks;
 import com.fsp.core.outbox.OutboxService;
-import com.fsp.core.rbac.PermissionService;
+import com.fsp.core.common.Pdp;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,31 +26,30 @@ import java.util.UUID;
 public class ApprovalService {
 
     private final ApprovalRequestRepository repository;
-    private final PermissionService permissions;
+    private final Pdp permissions;
     private final KeyLocks keyLocks;
     private final com.fsp.core.audit.AuditService audit;
     private final OutboxService outbox;
-    private final com.fsp.core.identity.PersonRepository persons;
-    private final com.fsp.core.plugin.registry.PluginTypeRepository pluginTypes;
+    private final ApprovalPeople persons;
+    private final java.util.Optional<PluginCheckerPermissions> pluginPermissions;
     private final Map<String, ApprovalHandler> handlers = new HashMap<>();
     private final org.springframework.transaction.support.TransactionTemplate tx;
-    private final com.fsp.core.notify.NotificationService notifications;
-    private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER = new com.fasterxml.jackson.databind.ObjectMapper();
+    private final ApprovalNotifier notifications;
 
-    public ApprovalService(ApprovalRequestRepository repository, PermissionService permissions,
+    public ApprovalService(ApprovalRequestRepository repository, Pdp permissions,
                            KeyLocks keyLocks, com.fsp.core.audit.AuditService audit,
                            OutboxService outbox, List<ApprovalHandler> handlerList,
-                           com.fsp.core.identity.PersonRepository persons,
-                           com.fsp.core.plugin.registry.PluginTypeRepository pluginTypes,
+                           ApprovalPeople persons,
+                           java.util.Optional<PluginCheckerPermissions> pluginPermissions,
                            org.springframework.transaction.PlatformTransactionManager txManager,
-                           com.fsp.core.notify.NotificationService notifications) {
+                           ApprovalNotifier notifications) {
         this.repository = repository;
         this.permissions = permissions;
         this.keyLocks = keyLocks;
         this.audit = audit;
         this.outbox = outbox;
         this.persons = persons;
-        this.pluginTypes = pluginTypes;
+        this.pluginPermissions = pluginPermissions;
         this.notifications = notifications;
         this.tx = new org.springframework.transaction.support.TransactionTemplate(txManager);
         for (ApprovalHandler h : handlerList) handlers.put(h.operationType(), h);
@@ -147,7 +146,7 @@ public class ApprovalService {
         try {
             String perm = checkerPermissionOf(row);
             if (perm != null) {
-                notifications.notifyCheckers(row.tenantId, row.operationType, perm,
+                notifications.checkersNeeded(row.tenantId, row.operationType, perm,
                     row.id, makerId);
             }
         } catch (com.fsp.core.common.ApiException denied) {
@@ -276,16 +275,8 @@ public class ApprovalService {
     private String pluginCheckerPermission(String opType) {
         String[] parts = opType.split(":", 3);
         if (parts.length == 3) {
-            for (var t : pluginTypes.findByCodeAndStatus(parts[1], "REGISTERED")) {
-                try {
-                    for (var a : MAPPER.readTree(t.manifest).path("approvals")) {
-                        String perm = a.path("checkerPermission").asText();
-                        if (parts[2].equals(a.path("action").asText()) && !perm.isBlank()) return perm;
-                    }
-                } catch (Exception e) {
-                    log.warn("plugin_manifest_unreadable code={}", parts[1]);
-                }
-            }
+            var declared = pluginPermissions.flatMap(p -> p.checkerPermission(parts[1], parts[2]));
+            if (declared.isPresent()) return declared.get();
         }
         log.warn("plugin_checker_permission_undeclared opType={}", opType);
         throw ApiException.forbidden("APPROVAL_NOT_DECLARED",
@@ -295,7 +286,7 @@ public class ApprovalService {
     /** Checker flag (docs/checker-flag.md): only persons flagged is_checker may resolve approvals. */
     private void requireCheckerFlag(Actor checker) {
         boolean flagged = checker.personId() != null
-            && persons.findById(checker.personId()).map(p -> p.isChecker).orElse(false);
+            && persons.isChecker(checker.personId());
         if (!flagged) {
             log.warn("checker_flag_missing personId={}", checker.personId());
             throw ApiException.forbidden("CHECKER_NOT_ENABLED",
@@ -366,7 +357,7 @@ public class ApprovalService {
         outbox.record("ApprovalRequest", row.id, "Approval.Resolved",
             "{\"approvalId\":\"%s\",\"type\":\"%s\",\"status\":\"%s\"}".formatted(row.id, row.operationType, row.status));
         // V38: nobody needs to act any more — every checker's pointer leaves their pending inbox
-        notifications.resolveApproval(row.id);
+        notifications.resolved(row.id);
         log.info("approval_resolved approvalId={} type={} status={} checker={}",
             row.id, row.operationType, row.status, row.checkerId);
     }
@@ -400,7 +391,7 @@ public class ApprovalService {
         }
         java.util.Set<String> held = permissions.effectiveKeys(actor, tenantId);
         boolean flagged = actor.personId() != null
-            && persons.findById(actor.personId()).map(p -> p.isChecker).orElse(false);
+            && persons.isChecker(actor.personId());
         Map<UUID, String> names = new HashMap<>();
         return rows.stream().map(r -> view(r, actor, held, flagged, names)).toList();
     }
@@ -421,7 +412,7 @@ public class ApprovalService {
     public ApprovalDtos.QueueView view(ApprovalRequest row, Actor actor) {
         java.util.Set<String> held = permissions.effectiveKeys(actor, row.tenantId);
         boolean flagged = actor.personId() != null
-            && persons.findById(actor.personId()).map(p -> p.isChecker).orElse(false);
+            && persons.isChecker(actor.personId());
         return view(row, actor, held, flagged, new HashMap<>());
     }
 
@@ -447,7 +438,7 @@ public class ApprovalService {
 
     private String nameOf(UUID personId, Map<UUID, String> cache) {
         if (personId == null) return null;
-        return cache.computeIfAbsent(personId, id -> persons.findById(id).map(p -> p.username).orElse(null));
+        return cache.computeIfAbsent(personId, persons::username);
     }
 
     private static String canonicalOpType(String raw) {

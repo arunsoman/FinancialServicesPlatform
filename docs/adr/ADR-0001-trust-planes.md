@@ -200,6 +200,30 @@ Read paths that portals use today (balances, statements, invoice lists) move to 
 - **Rule for new migrations:** schema-qualify every object you create. `PlaneSchemaSplitTest.everyTableIsInTheSchemaOfItsPlane` fails on any table left in `public` or missing from §5.1.
 - **Break-glass undo:** `infrastructure/db/rollback/V45__plane_schemas.undo.sql` puts the old layout back, including the original foreign keys and Flyway history. It is tested both ways with row counts unchanged. An ordinary tag rollback does not need it.
 
+### 8.2 Phase 3 design: build-time plane
+
+Core becomes three Gradle modules:
+
+| Module | Kind | Holds | Database role |
+|---|---|---|---|
+| `core-kernel` | library | Platform plumbing with no plane data: `common`, `audit`, `outbox`, `idempotency`, the approval *framework*, the operation catalog, and the plane guard | none |
+| `core-backoffice` | Boot app, `FSP-Plane: backoffice` | `ledger`, `journal`, `billing`, `orders`, money approvals, `tenant_registry` | `fsp_bo_app`: `back_office` only |
+| `core` | Boot app, `FSP-Plane: engagement` | everything else | `fsp_core_app`: no `back_office` access |
+
+Steps (one commit each):
+
+1. **Kernel seams.** The kernel stops importing plane code. It sees permissions through a `Pdp` interface, and the approval framework sees people and notifications through `ApprovalPeople` and `ApprovalNotifier`. Engagement implements these with today's services.
+2. **Planes talk through outboxes.** Each plane's outbox dispatcher pushes events to the other plane's `/internal/v1/plane-events`, ordered by id, at least once, with idempotent consumers keyed by event id:
+   - Engagement → Back Office: only the `Tenant.*` events that feed `tenant_registry`, and the book opening for a new or verified tenant. Today that is the direct `LedgerService` call from `TenantChildrenService` and `TenantVerificationService`.
+   - Back Office → Engagement: `MoneyApproval.*` events feed the approvals-inbox read model and checker notifications.
+3. **The split.** Back Office packages move to `core-backoffice`. A migration gives it its own `audit_log`, `outbox_events`, `approval_requests` and `idempotency_records` in `back_office`, and moves pending money approvals there. `fsp_bo_app` is granted `back_office` only, and `fsp_core_app` loses `back_office`.
+4. **Edge.** The gateway routes the Back Office's catalog the way it routes PSP and EMI today, and compose, deploy and CI gain `core-backoffice`. The approvals inbox lists both planes and sends each decision to the plane that owns the approval (fsp-widget skill).
+5. **Plane guard and proof.**
+   - The jar manifest carries `FSP-Plane`. At start-up the service refuses to run if its database role, the schemas it can reach, the configured trusted issuer, or (once Phase 5 issues them) its workload certificate belong to the other plane.
+   - A build test proves the Engagement jar has no `ledger`, `journal`, `billing` or `orders` classes.
+
+**Authorization in Phase 3.** The Back Office asks core's PDP (`/internal/authz/decide`), exactly as PSP and EMI do today; AGENTS.md makes core the sole PDP. Phase 4 adds the separate staff IdP. Phase 5 makes a PDP "allow" necessary but **not sufficient** for money: the Back Office also verifies a WebAuthn signature against a key that only it stores.
+
 ## 9. Consequences
 
 - `onboarding-changes` V44 (`back_office_common_operations_split`) is the opposite of §5 (users in `back_office`, ledger in `common_operations`). It is **not** merged.

@@ -16,9 +16,9 @@ import java.util.UUID;
 public class AuditController {
 
     private final AuditRepository repository;
-    private final com.fsp.core.rbac.PermissionService permissionService;
+    private final com.fsp.core.common.Pdp permissionService;
 
-    public AuditController(AuditRepository repository, com.fsp.core.rbac.PermissionService permissionService) {
+    public AuditController(AuditRepository repository, com.fsp.core.common.Pdp permissionService) {
         this.repository = repository;
         this.permissionService = permissionService;
     }
