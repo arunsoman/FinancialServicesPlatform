@@ -1,6 +1,6 @@
 package com.fsp.core.plugin.registry;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.fsp.core.config.FspProperties;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;

@@ -374,38 +374,38 @@ public class IdpTokenService {
         try {
             // Decode header
             String headerJson = new String(Base64.getUrlDecoder().decode(parts[0]));
-            var header = new com.fasterxml.jackson.databind.ObjectMapper().readTree(headerJson);
+            var header = new tools.jackson.databind.ObjectMapper().readTree(headerJson);
 
             // Verify typ and alg
-            if (!"dpop+jwt".equals(header.path("typ").asText())) {
+            if (!"dpop+jwt".equals(header.path("typ").asString())) {
                 log.warn("dpop_invalid_typ");
                 return null;
             }
-            if (!"ES256".equals(header.path("alg").asText()) && !"PS256".equals(header.path("alg").asText())) {
+            if (!"ES256".equals(header.path("alg").asString()) && !"PS256".equals(header.path("alg").asString())) {
                 log.warn("dpop_invalid_alg");
                 return null;
             }
 
             // Decode payload
             String payloadJson = new String(Base64.getUrlDecoder().decode(parts[1]));
-            var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree(payloadJson);
+            var payload = new tools.jackson.databind.ObjectMapper().readTree(payloadJson);
 
             // Validate htu (HTTP URI)
-            String htu = payload.path("htu").asText();
+            String htu = payload.path("htu").asString();
             if (!expectedHtu.equals(htu)) {
                 log.warn("dpop_htu_mismatch expected={} actual={}", expectedHtu, htu);
                 return null;
             }
 
             // Validate htm (HTTP method)
-            String htm = payload.path("htm").asText();
+            String htm = payload.path("htm").asString();
             if (!expectedHtm.equalsIgnoreCase(htm)) {
                 log.warn("dpop_htm_mismatch expected={} actual={}", expectedHtm, htm);
                 return null;
             }
 
             // Validate jti (replay prevention - would need server-side cache in production)
-            String jti = payload.path("jti").asText();
+            String jti = payload.path("jti").asString();
             if (jti == null || jti.isBlank()) {
                 log.warn("dpop_missing_jti");
                 return null;
@@ -454,12 +454,12 @@ public class IdpTokenService {
         }
     }
 
-    private String computeJwkThumbprint(com.fasterxml.jackson.databind.JsonNode jwk) throws Exception {
+    private String computeJwkThumbprint(tools.jackson.databind.JsonNode jwk) throws Exception {
         return JwtService.jwkThumbprint(jwk);
     }
 
     private boolean verifyDPoPSignature(String headerB64, String payloadB64, String signatureB64,
-                                         com.fasterxml.jackson.databind.JsonNode jwk) throws Exception {
+                                         tools.jackson.databind.JsonNode jwk) throws Exception {
         // ES256 over JWS signing input, raw r||s (P1363) — shared with gateway for parity
         return JwtService.verifyEs256(jwk, headerB64 + "." + payloadB64, signatureB64);
     }

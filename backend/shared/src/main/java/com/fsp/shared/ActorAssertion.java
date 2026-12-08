@@ -1,7 +1,7 @@
 package com.fsp.shared;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.security.Signature;
@@ -189,18 +189,18 @@ public final class ActorAssertion {
         } catch (Exception e) {
             throw new Rejected("ASSERTION_INVALID", "undecodable assertion");
         }
-        if (!"ES256".equals(header.path("alg").asText()) || !TYP.equals(header.path("typ").asText())) {
+        if (!"ES256".equals(header.path("alg").asString()) || !TYP.equals(header.path("typ").asString())) {
             throw new Rejected("ASSERTION_INVALID", "unexpected alg/typ");
         }
-        JsonNode jwk = keyResolver.apply(header.path("kid").asText());
+        JsonNode jwk = keyResolver.apply(header.path("kid").asString());
         if (jwk == null) throw new Rejected("ASSERTION_INVALID", "unknown signing key");
         if (!JwtService.verifyEs256(jwk, parts[0] + "." + parts[1], parts[2])) {
             throw new Rejected("ASSERTION_INVALID", "bad signature");
         }
 
-        if (!ISSUER.equals(p.path("iss").asText())) throw new Rejected("ASSERTION_BAD_ISS", "issuer");
+        if (!ISSUER.equals(p.path("iss").asString())) throw new Rejected("ASSERTION_BAD_ISS", "issuer");
         JsonNode aud = p.path("aud");
-        if (!aud.isTextual() || !aud.asText().equals(expectedAudience)) {
+        if (!aud.isString() || !aud.asString().equals(expectedAudience)) {
             throw new Rejected("ASSERTION_BAD_AUD", "audience mismatch");
         }
         long now = Instant.now().getEpochSecond();
@@ -210,24 +210,24 @@ public final class ActorAssertion {
         if (iat > now + CLOCK_SKEW_SECONDS || exp - iat > TTL_SECONDS) {
             throw new Rejected("ASSERTION_INVALID", "lifetime out of bounds");
         }
-        if (httpMethod != null && !httpMethod.equalsIgnoreCase(p.path("htm").asText())) {
+        if (httpMethod != null && !httpMethod.equalsIgnoreCase(p.path("htm").asString())) {
             throw new Rejected("ASSERTION_BAD_HTM", "method binding");
         }
-        if (requestPath != null && !requestPath.equals(p.path("htu").asText())) {
+        if (requestPath != null && !requestPath.equals(p.path("htu").asString())) {
             throw new Rejected("ASSERTION_BAD_HTU", "path binding");
         }
-        String jti = p.path("jti").asText();
+        String jti = p.path("jti").asString();
         if (jti.isBlank()) throw new Rejected("ASSERTION_MISSING_JTI", "jti");
         consume(jti, exp, now);
 
-        return new VerifiedActor(p.path("sub").asText(), p.path("tid").asText(),
-            p.path("uname").asText(), p.path("clid").asText(), p.path("op").asText(),
-            p.path("perm").asText(), p.path("target").asText(), p.path("corr").asText(), jti,
-            aud.asText(), textOrNull(p, "act"), textOrNull(p, "home"));
+        return new VerifiedActor(p.path("sub").asString(), p.path("tid").asString(),
+            p.path("uname").asString(), p.path("clid").asString(), p.path("op").asString(),
+            p.path("perm").asString(), p.path("target").asString(), p.path("corr").asString(), jti,
+            aud.asString(), textOrNull(p, "act"), textOrNull(p, "home"));
     }
 
     private static String textOrNull(JsonNode p, String field) {
-        String v = p.path(field).asText("");
+        String v = p.path(field).asString("");
         return v.isBlank() ? null : v;
     }
 

@@ -1,7 +1,7 @@
 package com.fsp.core.plugin.authz;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.core.approval.ApprovalRequest;
 import com.fsp.core.approval.ApprovalService;
 import com.fsp.core.common.Actor;
@@ -63,7 +63,7 @@ public class PluginApprovalController {
         }
 
         JsonNode declared = declaredApproval(code, action);
-        String makerPermission = declared.path("makerPermission").asText();
+        String makerPermission = declared.path("makerPermission").asString();
         permissions.require(actor, makerPermission, actor.activeTenantId());
         permissions.requireClient(actor.clientId(), makerPermission, actor.activeTenantId());
 
@@ -80,7 +80,7 @@ public class PluginApprovalController {
         for (PluginType t : types.findByCodeAndStatus(code, "REGISTERED")) {
             try {
                 for (JsonNode a : MAPPER.readTree(t.manifest).path("approvals")) {
-                    if (action.equals(a.path("action").asText()) && !a.path("makerPermission").asText().isBlank()) {
+                    if (action.equals(a.path("action").asString()) && !a.path("makerPermission").asString().isBlank()) {
                         return a;
                     }
                 }

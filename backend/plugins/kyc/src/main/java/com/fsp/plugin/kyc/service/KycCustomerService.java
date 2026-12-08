@@ -1,8 +1,8 @@
 package com.fsp.plugin.kyc.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.plugin.kyc.api.ApiProblemException;
 import com.fsp.plugin.kyc.api.KycDtos;
 import com.fsp.plugin.kyc.domain.IdempotencyRecord;
@@ -15,7 +15,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.io.IOException;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -334,10 +333,10 @@ public class KycCustomerService {
                 && record.responseStatus >= 400 && record.responseStatus < 500 && record.responseBody != null) {
             try {
                 JsonNode body = MAPPER.readTree(record.responseBody);
-                String code = body.path("code").asText(body.path("title").asText("IDEMPOTENCY_ERROR"));
-                String detail = body.path("detail").asText("The original request was rejected");
+                String code = body.path("code").asString(body.path("title").asString("IDEMPOTENCY_ERROR"));
+                String detail = body.path("detail").asString("The original request was rejected");
                 return new ApiProblemException(code, detail, record.responseStatus);
-            } catch (IOException e) {
+            } catch (tools.jackson.core.JacksonException e) {
                 log.error("kyc_customer_idempotency_response_invalid status={}", record.responseStatus, e);
                 return new ApiProblemException("IDEMPOTENCY_RESPONSE_INVALID",
                     "The original response could not be replayed", 500);
@@ -349,7 +348,7 @@ public class KycCustomerService {
     private static byte[] problemBody(ApiProblemException e) {
         try {
             return MAPPER.writeValueAsBytes(e.toProblemDetails());
-        } catch (JsonProcessingException serializationFailure) {
+        } catch (JacksonException serializationFailure) {
             throw new IllegalStateException("Could not serialize the KYC problem response", serializationFailure);
         }
     }

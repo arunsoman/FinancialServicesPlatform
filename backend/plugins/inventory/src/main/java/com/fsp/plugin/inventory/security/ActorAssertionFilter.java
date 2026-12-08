@@ -1,7 +1,7 @@
 package com.fsp.plugin.inventory.security;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.shared.ActorAssertion;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -108,7 +108,7 @@ public class ActorAssertionFilter extends OncePerRequestFilter {
             lastFetch = now;
             try {
                 mapper.readTree(rest.get().uri(url).retrieve().body(String.class))
-                    .path("keys").forEach(j -> byKid.put(j.path("kid").asText(), j));
+                    .path("keys").forEach(j -> byKid.put(j.path("kid").asString(), j));
             } catch (Exception e) {
                 log.warn("plugin_actor_jwks_fetch_failed url={} detail={}", url, e.getMessage());
             }

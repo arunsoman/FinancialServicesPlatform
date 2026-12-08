@@ -1,7 +1,7 @@
 package com.fsp.core.orders;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.core.common.ApiException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -51,7 +51,7 @@ public class EmiMoneyClient {
                 "taxMinor", taxMinor,
                 "currency", currency,
                 "priceFingerprint", priceFingerprint));
-        return UUID.fromString(body.get("id").asText());
+        return UUID.fromString(body.get("id").asString());
     }
 
     /** Resolving post-pending commit (fulfilment confirmed downstream of the charge). */
@@ -112,9 +112,9 @@ public class EmiMoneyClient {
         try {
             JsonNode problem = MAPPER.readTree(e.getResponseBodyAsString());
             if (problem != null) {
-                if (problem.path("code").isTextual()) code = problem.get("code").asText();
-                if (problem.path("detail").isTextual()) detail = problem.get("detail").asText();
-                else if (problem.path("title").isTextual()) detail = problem.get("title").asText();
+                if (problem.path("code").isString()) code = problem.get("code").asString();
+                if (problem.path("detail").isString()) detail = problem.get("detail").asString();
+                else if (problem.path("title").isString()) detail = problem.get("title").asString();
             }
         } catch (Exception ignored) {
             // opaque body — keep generic mapping above; never log the raw body (may hold refs)

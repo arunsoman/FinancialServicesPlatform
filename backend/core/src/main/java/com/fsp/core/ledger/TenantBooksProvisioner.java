@@ -1,6 +1,6 @@
 package com.fsp.core.ledger;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.fsp.core.plane.PlaneEvent;
 import com.fsp.core.plane.PlaneEventDeferred;
 import com.fsp.core.plane.PlaneEventHandler;
@@ -41,7 +41,7 @@ public class TenantBooksProvisioner implements PlaneEventHandler {
     @Override
     public void handle(PlaneEvent event) {
         JsonNode p = TenantRegistryProjection.read(event.payload());
-        UUID tenantId = UUID.fromString(p.path("tenantId").asText());
+        UUID tenantId = UUID.fromString(p.path("tenantId").asString());
         var registered = jdbc.queryForList(
             "SELECT status FROM back_office.tenant_registry WHERE id = ? FOR UPDATE", String.class, tenantId);
         if (registered.isEmpty()) {
@@ -52,7 +52,7 @@ public class TenantBooksProvisioner implements PlaneEventHandler {
             log.info("tenant_book_exists tenantId={}", tenantId);
             return;
         }
-        String legalName = p.path("legalName").asText("Organisation");
+        String legalName = p.path("legalName").asString("Organisation");
         ledger.createBook(tenantId, legalName + " Operating Book", "NAD");
         if ("ACTIVE".equals(registered.getFirst())) ledger.openBooksForTenant(tenantId);
         log.info("tenant_book_provisioned tenantId={} tenantStatus={}", tenantId, registered.getFirst());

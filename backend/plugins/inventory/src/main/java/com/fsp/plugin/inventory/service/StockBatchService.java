@@ -1,6 +1,6 @@
 package com.fsp.plugin.inventory.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.fsp.plugin.inventory.api.ApiProblemException;
 import com.fsp.plugin.inventory.api.InventoryDtos;
 import com.fsp.plugin.inventory.domain.InventoryEvent;
@@ -147,7 +147,7 @@ public class StockBatchService {
                 Map.of("glAccountId", glResolver.gl(tenantId, GL_CLEARING).glAccountId().toString(),
                     "direction", "CREDIT", "amountMinor", Long.toString(total),
                     "memo", "Goods received clearing"))), assertion, createKey);
-        UUID entryId = UUID.fromString(entry.path("entryId").asText());
+        UUID entryId = UUID.fromString(entry.path("entryId").asString());
         batch.journalEntryId = entryId;
 
         // ---- submit as the maker → PENDING_CHECKER (tolerant of a prior partial run) ----
@@ -241,7 +241,7 @@ public class StockBatchService {
     private String entryStatus(UUID tenantId, UUID entryId) {
         try {
             JsonNode entry = core.getJeEntry(tenantId, entryId, null);
-            String status = entry.path("status").asText("");
+            String status = entry.path("status").asString("");
             if (status.isBlank()) {
                 throw new ApiProblemException("JE_MISSING", "Journal entry " + entryId + " not found", 409);
             }

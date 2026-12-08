@@ -24,6 +24,13 @@ subprojects {
     if (isSourceProject) {
         apply(plugin = "org.springframework.boot")
         apply(plugin = "io.spring.dependency-management")
+        // Jackson 3, latest release (owner, 2026-12-09) — ahead of Boot 4.0.9's managed 3.1.x.
+        // Our code uses no Jackson 2 (com.fasterxml.jackson.databind); jackson-annotations keeps its
+        // com.fasterxml.jackson.annotation package in Jackson 3 by design.
+        extra["jackson-bom.version"] = "3.3.0"
+        // Only Flyway still needs Jackson 2 (its own config parsing). Kept on the matching latest 2.x
+        // so jackson-annotations resolves to 2.23 — the version Jackson 3.3.0 declares.
+        extra["jackson-2-bom.version"] = "2.23.0"
     }
 
     java {

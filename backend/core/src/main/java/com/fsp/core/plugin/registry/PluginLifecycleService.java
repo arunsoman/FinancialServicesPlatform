@@ -1,7 +1,7 @@
 package com.fsp.core.plugin.registry;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.core.approval.ApprovalRequest;
 import com.fsp.core.approval.ApprovalService;
 import com.fsp.core.audit.AuditService;
@@ -78,7 +78,7 @@ public class PluginLifecycleService {
         if (release == null || !release.matches("[a-z0-9][a-z0-9._-]{2,80}")) {
             throw ApiException.badRequest("RELEASE_INVALID", "release name required ([a-z0-9._-])");
         }
-        if (provenance == null || !provenance.isObject() || provenance.path("commit").asText().isBlank()) {
+        if (provenance == null || !provenance.isObject() || provenance.path("commit").asString().isBlank()) {
             throw ApiException.badRequest("PROVENANCE_REQUIRED", "provenance with the release commit is required");
         }
         String prov = provenance.toString();
@@ -186,7 +186,7 @@ public class PluginLifecycleService {
         if (d.version() == null || d.version().isBlank() || d.manifest() == null || !d.manifest().isObject()) {
             throw ApiException.badRequest("PLUGIN_MANIFEST_INVALID", d.code() + ": version and manifest required");
         }
-        if (!d.code().equals(d.manifest().path("code").asText()) || !d.version().equals(d.manifest().path("version").asText())) {
+        if (!d.code().equals(d.manifest().path("code").asString()) || !d.version().equals(d.manifest().path("version").asString())) {
             throw ApiException.badRequest("PLUGIN_MANIFEST_INVALID", d.code() + ": manifest code/version do not match");
         }
         if (d.baseUrl() == null || !d.baseUrl().matches("http://plugin-[a-z0-9]+:[0-9]{2,5}")) {

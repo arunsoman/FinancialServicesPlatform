@@ -1,6 +1,6 @@
 package com.fsp.plugin.inventory.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.fsp.plugin.inventory.api.ApiProblemException;
 import com.fsp.plugin.inventory.api.InventoryDtos;
 import com.fsp.plugin.inventory.domain.DigitalProduct;
@@ -254,8 +254,8 @@ public class VoucherService {
                     Map.of("glAccountId", gls.get(product.marginGlCode).glAccountId().toString(),
                         "direction", "CREDIT", "amountMinor", Long.toString(margin),
                         "memo", "Merchant voucher margin"))), assertion, outKey);
-            UUID entryId = UUID.fromString(entry.path("entryId").asText());
-            String jeStatus = entry.path("status").asText("");
+            UUID entryId = UUID.fromString(entry.path("entryId").asString());
+            String jeStatus = entry.path("status").asString("");
             if (!"FINALIZED".equals(jeStatus)) {
                 // the money is uncertain (core's check-status must resolve it first) — do NOT release
                 throw new ApiProblemException("JE_NOT_FINALIZED",

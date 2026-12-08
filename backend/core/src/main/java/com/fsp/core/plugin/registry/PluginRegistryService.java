@@ -29,7 +29,7 @@ public class PluginRegistryService {
     private final OutboxService outbox;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final com.fsp.core.plugin.installation.PluginAutoInstaller installer;
-    private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER = new com.fasterxml.jackson.databind.ObjectMapper();
+    private static final tools.jackson.databind.ObjectMapper MAPPER = new tools.jackson.databind.ObjectMapper();
 
     public PluginRegistryService(PluginTypeRepository types, ApprovalService approvals,
                                  AuditService audit, OutboxService outbox,
@@ -114,18 +114,18 @@ public class PluginRegistryService {
      * or, for a release registration, by the platform root with no granting person.
      */
     void provisionMachineClient(PluginType type, UUID owner, UUID grantedBy) {
-        com.fasterxml.jackson.databind.JsonNode m;
+        tools.jackson.databind.JsonNode m;
         try {
             m = MAPPER.readTree(type.manifest);
         } catch (Exception e) {
             throw ApiException.badRequest("PLUGIN_MANIFEST_INVALID", "manifest is not JSON");
         }
         String clientId = "plugin-" + type.code;
-        com.fasterxml.jackson.databind.JsonNode jwks = m.path("client").path("jwks");
+        tools.jackson.databind.JsonNode jwks = m.path("client").path("jwks");
         if (!jwks.path("keys").isArray() || jwks.path("keys").isEmpty()) {
             throw ApiException.badRequest("PLUGIN_MANIFEST_INVALID", "manifest.client.jwks.keys is required");
         }
-        for (com.fasterxml.jackson.databind.JsonNode k : jwks.path("keys")) {
+        for (tools.jackson.databind.JsonNode k : jwks.path("keys")) {
             if (!k.path("d").isMissingNode()) {
                 throw ApiException.badRequest("PLUGIN_MANIFEST_INVALID", "client jwks must hold public keys only");
             }
@@ -135,9 +135,9 @@ public class PluginRegistryService {
                 + "ON CONFLICT (client_id) DO UPDATE SET jwks = EXCLUDED.jwks, status = 'ACTIVE', updated_at = now()",
             clientId, jwks.toString(), owner);
         int granted = 0;
-        for (com.fasterxml.jackson.databind.JsonNode g : m.path("client").path("grants")) {
-            String key = g.path("permission").asText();
-            String kind = g.path("kind").asText("MACHINE");
+        for (tools.jackson.databind.JsonNode g : m.path("client").path("grants")) {
+            String key = g.path("permission").asString();
+            String kind = g.path("kind").asString("MACHINE");
             Integer known = jdbc.queryForObject("SELECT count(*) FROM permissions WHERE key = ?", Integer.class, key);
             if (!java.util.Set.of("MACHINE", "ON_BEHALF").contains(kind) || known == null || known == 0) {
                 throw ApiException.badRequest("PLUGIN_MANIFEST_INVALID", "unknown grant " + key + " (" + kind + ")");

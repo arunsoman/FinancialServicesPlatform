@@ -228,9 +228,9 @@ class SkuOrderServiceTest {
 
     // ------------------------------------------------------------------ helpers
 
-    private com.fasterxml.jackson.databind.JsonNode json(String state) {
+    private tools.jackson.databind.JsonNode json(String state) {
         try {
-            return new com.fasterxml.jackson.databind.ObjectMapper()
+            return new tools.jackson.databind.ObjectMapper()
                 .readTree("{\"id\":\"" + chargeId + "\",\"state\":\"" + state + "\"}");
         } catch (Exception e) {
             throw new IllegalStateException(e);

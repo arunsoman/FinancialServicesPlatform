@@ -1,7 +1,7 @@
 package com.fsp.core.plugin.registry;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.core.plugin.installation.PluginInstallationService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -54,10 +54,10 @@ public class PluginInternalController {
                 JsonNode manifest = MAPPER.readTree(t.manifest);
                 for (JsonNode op : manifest.path("operations")) {
                     Map<String, String> o = new LinkedHashMap<>();
-                    o.put("id", op.path("id").asText());
-                    o.put("method", op.path("method").asText());
-                    o.put("path", op.path("path").asText());
-                    o.put("permission", op.path("permission").asText());
+                    o.put("id", op.path("id").asString());
+                    o.put("method", op.path("method").asString());
+                    o.put("path", op.path("path").asString());
+                    o.put("permission", op.path("permission").asString());
                     ops.add(o);
                 }
             } catch (Exception e) {

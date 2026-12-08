@@ -1,7 +1,7 @@
 package com.fsp.plugin.inventory.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.plugin.inventory.api.ApiProblemException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -62,13 +62,13 @@ public class GlBookResolver {
             boolean wanted = false;
             for (int c : codes) if (c == code) wanted = true;
             if (!wanted) continue;
-            String tbAccountId = a.hasNonNull("tbAccountId") ? a.path("tbAccountId").asText() : null;
+            String tbAccountId = a.hasNonNull("tbAccountId") ? a.path("tbAccountId").asString() : null;
             if (tbAccountId == null || tbAccountId.isBlank()) {
                 throw new ApiProblemException("GL_NOT_PROVISIONED",
                     "GL " + code + " has no TigerBeetle account; ensure the CoA was ensured/provisioned", 409);
             }
             out.put(code, new Resolved(refs.bookId(), refs.currency(),
-                UUID.fromString(a.path("id").asText()), code, a.path("name").asText(""), tbAccountId));
+                UUID.fromString(a.path("id").asString()), code, a.path("name").asString(""), tbAccountId));
         }
         for (int c : codes) {
             if (!out.containsKey(c)) {
@@ -98,7 +98,7 @@ public class GlBookResolver {
         for (int c : codes) {
             boolean found = false;
             for (JsonNode a : accounts) {
-                if (a.path("code").asInt(-1) == c && a.hasNonNull("tbAccountId") && !a.path("tbAccountId").asText().isBlank()) {
+                if (a.path("code").asInt(-1) == c && a.hasNonNull("tbAccountId") && !a.path("tbAccountId").asString().isBlank()) {
                     found = true;
                     break;
                 }
@@ -123,7 +123,7 @@ public class GlBookResolver {
         JsonNode books = core.listBooks(tenantId, null);
         JsonNode chosen = null;
         for (JsonNode b : books) {
-            if ("ACTIVE".equals(b.path("status").asText())) {
+            if ("ACTIVE".equals(b.path("status").asString())) {
                 chosen = b;
                 break;
             }
@@ -132,7 +132,7 @@ public class GlBookResolver {
             throw new ApiProblemException("INVENTORY_NO_BOOK",
                 "This organization has no active ledger book yet, so inventory cannot post for it. Set up its ledger book first.", 409);
         }
-        UUID bookId = UUID.fromString(chosen.path("id").asText());
-        return new LedgerRefs(bookId, chosen.path("currency").asText(), Map.of());
+        UUID bookId = UUID.fromString(chosen.path("id").asString());
+        return new LedgerRefs(bookId, chosen.path("currency").asString(), Map.of());
     }
 }

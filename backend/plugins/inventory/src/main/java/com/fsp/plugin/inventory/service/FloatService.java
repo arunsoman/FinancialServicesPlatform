@@ -1,6 +1,6 @@
 package com.fsp.plugin.inventory.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.fsp.plugin.inventory.api.ApiProblemException;
 import com.fsp.plugin.inventory.api.InventoryDtos;
 import com.fsp.plugin.inventory.domain.FloatDeposit;
@@ -100,7 +100,7 @@ public class FloatService {
                 Map.of("glAccountId", glResolver.gl(tenantId, GL_FLOAT).glAccountId().toString(),
                     "direction", "CREDIT", "amountMinor", Long.toString(amount),
                     "memo", "Merchant digital float " + floatCode))), assertion, jeKey);
-        UUID entryId = UUID.fromString(entry.path("entryId").asText());
+        UUID entryId = UUID.fromString(entry.path("entryId").asString());
         deposit.journalEntryId = entryId;
 
         try {

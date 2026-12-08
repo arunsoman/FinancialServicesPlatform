@@ -1,7 +1,7 @@
 package com.fsp.core.plugin.authz;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.shared.ActorAssertion;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -53,7 +53,7 @@ public class ActorAssertionConfig {
             lastFetch = now;
             try {
                 JsonNode root = mapper.readTree(rest.get().uri(url).retrieve().body(String.class));
-                root.path("keys").forEach(j -> byKid.put(j.path("kid").asText(), j));
+                root.path("keys").forEach(j -> byKid.put(j.path("kid").asString(), j));
                 log.info("actor_jwks_loaded url={} keys={}", url, byKid.size());
             } catch (Exception e) {
                 log.warn("actor_jwks_fetch_failed url={} detail={}", url, e.getMessage());

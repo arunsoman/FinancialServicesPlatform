@@ -1,7 +1,7 @@
 package com.fsp.plugin.kyc.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.plugin.kyc.api.ApiProblemException;
 import com.fsp.plugin.kyc.security.MachineCredentials;
 import lombok.extern.slf4j.Slf4j;
@@ -134,8 +134,8 @@ public class CoreClient {
             return res == null || res.isBlank() ? MAPPER.createObjectNode() : MAPPER.readTree(res);
         } catch (RestClientResponseException e) {
             JsonNode p = parse(e.getResponseBodyAsString());
-            String code = p.path("code").asText(p.path("title").asText("CORE_ERROR"));
-            String detail = p.path("detail").asText("Core refused the request");
+            String code = p.path("code").asString(p.path("title").asString("CORE_ERROR"));
+            String detail = p.path("detail").asString("Core refused the request");
             log.warn("core_call_refused method={} path={} status={} code={}", method, htu, e.getStatusCode().value(), code);
             int status = e.getStatusCode().value() >= 500 ? 502 : e.getStatusCode().value();
             throw new ApiProblemException(code, detail, status);

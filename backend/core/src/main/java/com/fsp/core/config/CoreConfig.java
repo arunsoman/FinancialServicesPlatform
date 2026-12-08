@@ -32,8 +32,8 @@ public class CoreConfig implements WebMvcConfigurer {
      *  (e.g. UserAdminService approval payloads). Boot 4 auto-configures Jackson 3
      *  (tools.jackson) only — this bean fills the com.fasterxml gap. */
     @Bean
-    public com.fasterxml.jackson.databind.ObjectMapper fspObjectMapper() {
-        return new com.fasterxml.jackson.databind.ObjectMapper();
+    public tools.jackson.databind.ObjectMapper fspObjectMapper() {
+        return new tools.jackson.databind.ObjectMapper();
     }
 
     /** Operation-catalog enforcement (FAPI2 guide §3): per-@FspOperation permission admission. */

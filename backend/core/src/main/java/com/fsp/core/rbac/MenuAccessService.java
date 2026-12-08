@@ -1,7 +1,7 @@
 package com.fsp.core.rbac;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.core.common.Actor;
 import com.fsp.core.common.ApiException;
 import com.fsp.core.common.RequestCorrelation;
@@ -98,7 +98,7 @@ public class MenuAccessService {
         try {
             JsonNode root = mapper.readTree(live.layoutJson);
             for (JsonNode m : root.path("menus")) {
-                for (JsonNode s : m.path("screens")) out.add(m.path("id").asText() + "/" + s.path("id").asText());
+                for (JsonNode s : m.path("screens")) out.add(m.path("id").asString() + "/" + s.path("id").asString());
             }
         } catch (Exception e) {
             log.error("menu_access_layout_unreadable portal={} layoutId={}", portal, live.id, e);

@@ -1,6 +1,6 @@
 package com.fsp.core.rbac;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.core.approval.ApprovalRequest;
 import com.fsp.core.approval.ApprovalRequestRepository;
 import com.fsp.core.approval.ApprovalService;

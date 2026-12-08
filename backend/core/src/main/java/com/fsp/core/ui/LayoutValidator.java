@@ -1,7 +1,7 @@
 package com.fsp.core.ui;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.core.common.ApiException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -38,7 +38,7 @@ public class LayoutValidator {
             requireText(menu, "label");
             JsonNode screens = menu.get("screens");
             if (screens == null || !screens.isArray() || screens.isEmpty()) {
-                throw ApiException.badRequest("UI_LAYOUT_MALFORMED", "menu '" + menu.path("id").asText() + "' needs screens");
+                throw ApiException.badRequest("UI_LAYOUT_MALFORMED", "menu '" + menu.path("id").asString() + "' needs screens");
             }
             for (JsonNode screen : screens) {
                 requireUid(screen, "screen");
@@ -50,25 +50,25 @@ public class LayoutValidator {
                         requireText(w, "widgetId");
                         if (w.get("span") == null || !w.get("span").isObject()) {
                             throw ApiException.badRequest("UI_LAYOUT_MALFORMED",
-                                    "widget '" + w.path("widgetId").asText() + "' needs a span tier object");
+                                    "widget '" + w.path("widgetId").asString() + "' needs a span tier object");
                         }
                     }
                 }
             }
         }
-        log.debug("ui_layout_validated portal={} menus={} ", root.path("portal").asText(), menus.size());
+        log.debug("ui_layout_validated portal={} menus={} ", root.path("portal").asString(), menus.size());
         return root.toString();
     }
 
     private void requireText(JsonNode node, String field) {
-        if (node.get(field) == null || node.get(field).asText().isBlank()) {
+        if (node.get(field) == null || node.get(field).asString().isBlank()) {
             throw ApiException.badRequest("UI_LAYOUT_MALFORMED", "missing field '" + field + "'");
         }
     }
 
     private void requireUid(JsonNode node, String what) {
         JsonNode id = node.get("id");
-        if (id == null || id.asText().isBlank()) {
+        if (id == null || id.asString().isBlank()) {
             throw ApiException.badRequest("UI_LAYOUT_MALFORMED", "every " + what + " needs an id");
         }
     }

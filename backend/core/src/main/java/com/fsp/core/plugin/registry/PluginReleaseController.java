@@ -1,8 +1,8 @@
 package com.fsp.core.plugin.registry;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.core.common.ApiException;
 import com.fsp.core.config.FspProperties;
 import jakarta.servlet.http.HttpServletRequest;
@@ -62,16 +62,16 @@ public class PluginReleaseController {
         JsonNode body;
         try {
             body = MAPPER.readTree(rawBody);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw ApiException.badRequest("RELEASE_BODY_INVALID", "release body is not valid JSON");
         }
         List<PluginLifecycleService.DesiredPlugin> desired = new ArrayList<>();
         for (JsonNode p : body.path("plugins")) {
-            desired.add(new PluginLifecycleService.DesiredPlugin(p.path("code").asText(null), p.path("version").asText(null),
-                p.path("baseUrl").asText(null), p.get("manifest")));
+            desired.add(new PluginLifecycleService.DesiredPlugin(p.path("code").asString(null), p.path("version").asString(null),
+                p.path("baseUrl").asString(null), p.get("manifest")));
         }
-        var outcomes = lifecycle.reconcileRelease(body.path("release").asText(null), body.get("provenance"), desired,
+        var outcomes = lifecycle.reconcileRelease(body.path("release").asString(null), body.get("provenance"), desired,
             body.path("suspendMissing").asBoolean(false));
-        return Map.of("release", body.path("release").asText(), "plugins", outcomes);
+        return Map.of("release", body.path("release").asString(), "plugins", outcomes);
     }
 }

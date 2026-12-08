@@ -1,6 +1,6 @@
 package com.fsp.core.identity;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.core.approval.ApprovalService;
 import com.fsp.core.audit.AuditService;
 import com.fsp.core.common.Actor;

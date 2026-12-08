@@ -1,6 +1,6 @@
 package com.fsp.core.billing;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.fsp.core.audit.AuditService;
 import com.fsp.core.common.Actor;
 import com.fsp.core.common.ApiException;
@@ -96,10 +96,10 @@ public class InvoicePaymentService {
             return unavailable(InvoicePayment.Method.WALLET, "The wallet service is not answering — try again shortly.");
         }
         if (wallet.isEmpty()) return unavailable(InvoicePayment.Method.WALLET, "You do not have an e-money wallet yet.");
-        if (!"ACTIVE".equals(wallet.get().path("status").asText("ACTIVE"))) {
+        if (!"ACTIVE".equals(wallet.get().path("status").asString("ACTIVE"))) {
             return unavailable(InvoicePayment.Method.WALLET, "Your wallet is not active.");
         }
-        String balance = wallet.get().path("balance").asText("0");
+        String balance = wallet.get().path("balance").asString("0");
         boolean enough = new BigInteger(balance.matches("-?\\d+") ? balance : "0").compareTo(BigInteger.valueOf(inv.balanceMinor())) >= 0;
         return new InvoiceDtos.PaymentOption(InvoicePayment.Method.WALLET, true,
             enough ? null : "Your wallet covers part of this — pay part now, the rest later.", balance, null, null);
@@ -170,12 +170,12 @@ public class InvoicePaymentService {
         JsonNode wallet = emi.myWallet(payer.personId(), payer.activeTenantId(), payer.username())
             .orElseThrow(() -> new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "WALLET_MISSING",
                 "You do not have an e-money wallet yet."));
-        String bal = wallet.path("balance").asText("0");
+        String bal = wallet.path("balance").asString("0");
         if (!bal.matches("\\d+") || new BigInteger(bal).compareTo(BigInteger.valueOf(amount)) < 0) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "WALLET_INSUFFICIENT",
                 "Your wallet balance does not cover that amount.");
         }
-        UUID walletId = UUID.fromString(wallet.path("id").asText());
+        UUID walletId = UUID.fromString(wallet.path("id").asString());
 
         // 2 · reserve: the payment row (PENDING) + the invoice version bump, one short transaction
         InvoicePayment reserved = tx.execute(s -> reserve(invoicesService.asBuyer(tenantId, invoiceId), payer,

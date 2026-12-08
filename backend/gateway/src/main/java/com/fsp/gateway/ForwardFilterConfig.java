@@ -37,8 +37,8 @@ import java.security.spec.EllipticCurve;
 import java.security.spec.ECFieldFp;
 import java.security.spec.ECPoint;
 import java.security.spec.ECPublicKeySpec;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * The edge enforcement point (guide §2): every request is stripped to a transport envelope,
@@ -391,12 +391,12 @@ public class ForwardFilterConfig {
                 String headerJson = new String(Base64.getUrlDecoder().decode(parts[0]));
                 JsonNode header = mapper.readTree(headerJson);
 
-                if (!"dpop+jwt".equals(header.path("typ").asText())) {
+                if (!"dpop+jwt".equals(header.path("typ").asString())) {
                     log.warn("gateway_dpop_invalid_typ");
                     problem(response, 401, "INVALID_DPOP_PROOF", "DPoP proof typ must be 'dpop+jwt'");
                     return null;
                 }
-                if (!"ES256".equals(header.path("alg").asText()) && !"PS256".equals(header.path("alg").asText())) {
+                if (!"ES256".equals(header.path("alg").asString()) && !"PS256".equals(header.path("alg").asString())) {
                     log.warn("gateway_dpop_invalid_alg");
                     problem(response, 401, "INVALID_DPOP_PROOF", "DPoP proof alg must be ES256 or PS256");
                     return null;
@@ -405,7 +405,7 @@ public class ForwardFilterConfig {
                 String payloadJson = new String(Base64.getUrlDecoder().decode(parts[1]));
                 JsonNode payload = mapper.readTree(payloadJson);
 
-                String htu = payload.path("htu").asText();
+                String htu = payload.path("htu").asString();
                 String expectedHtu = request.getRequestURL().toString();
                 if (!expectedHtu.equals(htu)) {
                     log.warn("gateway_dpop_htu_mismatch expected={} actual={}", expectedHtu, htu);
@@ -413,14 +413,14 @@ public class ForwardFilterConfig {
                     return null;
                 }
 
-                String htm = payload.path("htm").asText();
+                String htm = payload.path("htm").asString();
                 if (!request.getMethod().equalsIgnoreCase(htm)) {
                     log.warn("gateway_dpop_htm_mismatch expected={} actual={}", request.getMethod(), htm);
                     problem(response, 401, "INVALID_DPOP_PROOF", "DPoP proof htm mismatch");
                     return null;
                 }
 
-                String jti = payload.path("jti").asText();
+                String jti = payload.path("jti").asString();
                 if (jti == null || jti.isBlank()) {
                     log.warn("gateway_dpop_missing_jti");
                     problem(response, 401, "INVALID_DPOP_PROOF", "DPoP proof missing jti");
@@ -481,7 +481,7 @@ public class ForwardFilterConfig {
                 JsonNode payload = mapper.readTree(payloadJson);
                 JsonNode cnf = payload.path("cnf");
                 if (cnf.isMissingNode() || cnf.path("jkt").isMissingNode()) return null;
-                return cnf.path("jkt").asText();
+                return cnf.path("jkt").asString();
             } catch (Exception e) {
                 return null;
             }
@@ -506,7 +506,7 @@ public class ForwardFilterConfig {
         private String athOf(String dpopProof) {
             try {
                 JsonNode p = mapper.readTree(Base64.getUrlDecoder().decode(dpopProof.split("\\.")[1]));
-                return p.hasNonNull("ath") ? p.get("ath").asText() : null;
+                return p.hasNonNull("ath") ? p.get("ath").asString() : null;
             } catch (Exception e) {
                 return null;
             }
@@ -550,14 +550,14 @@ public class ForwardFilterConfig {
                         .header("X-Correlation-Id", trace)
                         .retrieve().toEntity(String.class);
                     JsonNode live = mapper.readTree(res.getBody() == null ? "{}" : res.getBody());
-                    if (!claims.userId().equals(live.path("personId").asText())
-                        || live.path("targetTenantId").asText().isBlank()) {
+                    if (!claims.userId().equals(live.path("personId").asString())
+                        || live.path("targetTenantId").asString().isBlank()) {
                         problem(response, 401, "ACT_AS_EXPIRED", "Your session acting as another tenant has ended");
                         return false;
                     }
-                    actSessionId = live.path("sessionId").asText();
-                    homeTenantId = live.path("homeTenantId").asText();
-                    tenantId = live.path("targetTenantId").asText();
+                    actSessionId = live.path("sessionId").asString();
+                    homeTenantId = live.path("homeTenantId").asString();
+                    tenantId = live.path("targetTenantId").asString();
                 } catch (org.springframework.web.client.RestClientResponseException e) {
                     log.warn("gateway_plugin_act_as_refused path={} status={}", path, e.getStatusCode().value());
                     if (e.getStatusCode().value() == 401) {
@@ -581,8 +581,8 @@ public class ForwardFilterConfig {
                 if (!eff.path("applies").asBoolean(false)) {
                     // Core says why (NOT_INSTALLED, PENDING_APPROVAL, PROVISIONING, ...): log it and
                     // hand the person core's sentence, never a guess.
-                    String reason = eff.path("reason").asText("UNKNOWN");
-                    String detail = eff.path("detail").asText("");
+                    String reason = eff.path("reason").asString("UNKNOWN");
+                    String detail = eff.path("detail").asString("");
                     log.warn("gateway_plugin_not_ready path={} plugin={} tenant={} reason={} detail={}",
                         path, op.code(), tenantId, reason, detail);
                     problem(response, 503, "PLUGIN_NOT_READY", detail.isBlank()
@@ -619,7 +619,7 @@ public class ForwardFilterConfig {
                 return false;
             }
             if (!decision.path("allow").asBoolean(false)) {
-                String reason = decision.path("reason").asText("PERMISSION_DENIED");
+                String reason = decision.path("reason").asString("PERMISSION_DENIED");
                 log.warn("gateway_plugin_denied path={} op={} permission={} reason={}",
                     path, op.operationId(), op.permission(), reason);
                 response.setStatus(403);
@@ -672,7 +672,7 @@ public class ForwardFilterConfig {
                 return false;
             }
             if (!decision.path("allow").asBoolean(false)) {
-                String reason = decision.path("reason").asText("PERMISSION_DENIED");
+                String reason = decision.path("reason").asString("PERMISSION_DENIED");
                 log.warn("gateway_service_denied path={} op={} permission={} reason={}",
                     requestPath, op.operationId(), op.permission(), reason);
                 response.setStatus(403);

@@ -1,6 +1,6 @@
 package com.fsp.core.plugin.registry;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.core.approval.PluginCheckerPermissions;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -24,8 +24,8 @@ public class PluginApprovalPermissions implements PluginCheckerPermissions {
         for (var t : pluginTypes.findByCodeAndStatus(pluginCode, "REGISTERED")) {
             try {
                 for (var a : MAPPER.readTree(t.manifest).path("approvals")) {
-                    String perm = a.path("checkerPermission").asText();
-                    if (action.equals(a.path("action").asText()) && !perm.isBlank()) return Optional.of(perm);
+                    String perm = a.path("checkerPermission").asString();
+                    if (action.equals(a.path("action").asString()) && !perm.isBlank()) return Optional.of(perm);
                 }
             } catch (Exception e) {
                 log.warn("plugin_manifest_unreadable code={}", pluginCode);

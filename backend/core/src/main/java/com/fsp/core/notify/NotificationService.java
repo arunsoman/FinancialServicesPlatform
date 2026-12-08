@@ -92,8 +92,8 @@ public class NotificationService {
             created++;
         }
         if (created > 0) {
-            com.fasterxml.jackson.databind.node.ObjectNode push =
-                com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+            tools.jackson.databind.node.ObjectNode push =
+                tools.jackson.databind.node.JsonNodeFactory.instance.objectNode();
             push.put("opType", safeInvariant);
             push.put("severity", severity);
             var ids = push.putArray("personIds");

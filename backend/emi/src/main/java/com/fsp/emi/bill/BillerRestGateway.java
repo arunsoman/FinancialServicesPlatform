@@ -1,7 +1,7 @@
 package com.fsp.emi.bill;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.emi.config.EmiProperties;
 import com.fsp.shared.rails.RailCapability;
 import com.fsp.shared.rails.RailGuard;
@@ -49,7 +49,7 @@ public class BillerRestGateway implements BillerGateway {
     private final RailGuard guard;
 
     public BillerRestGateway(EmiProperties props) {
-        this.mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        this.mapper = new tools.jackson.databind.ObjectMapper();
         this.props = props;
         this.http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofMillis(props.getBiller().getTimeoutMs()))
@@ -140,7 +140,7 @@ public class BillerRestGateway implements BillerGateway {
             body.put("amount_minor", request.amountOnWire()); // string on the wire (§2b)
             body.put("idempotency_key", request.idempotencyKey());
             return mapper.writeValueAsString(body);
-        } catch (IOException e) {
+        } catch (tools.jackson.core.JacksonException e) {
             throw new IllegalStateException("bill request serialization", e);
         }
     }
@@ -193,14 +193,14 @@ public class BillerRestGateway implements BillerGateway {
     private JsonNode parse(HttpResponse<String> resp) {
         try {
             return mapper.readTree(resp.body() == null || resp.body().isBlank() ? "{}" : resp.body());
-        } catch (IOException e) {
+        } catch (tools.jackson.core.JacksonException e) {
             log.warn("biller_response_unparseable status={}", resp.statusCode());
             return mapper.createObjectNode();
         }
     }
 
     private static String text(JsonNode n, String field) {
-        return n.hasNonNull(field) ? n.get(field).asText() : null;
+        return n.hasNonNull(field) ? n.get(field).asString() : null;
     }
 
     private static Duration retryAfter(HttpResponse<String> resp) {

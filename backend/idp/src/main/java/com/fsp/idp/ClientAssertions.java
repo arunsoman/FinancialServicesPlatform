@@ -1,8 +1,8 @@
 package com.fsp.idp;
 
 import com.fsp.shared.JwtService;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -38,14 +38,14 @@ final class ClientAssertions {
             if (parts.length != 3) return null;
             JsonNode header = MAPPER.readTree(Base64.getUrlDecoder().decode(parts[0]));
             JsonNode payload = MAPPER.readTree(Base64.getUrlDecoder().decode(parts[1]));
-            if (!"ES256".equals(header.path("alg").asText())) return null;
+            if (!"ES256".equals(header.path("alg").asString())) return null;
 
             JsonNode keys = MAPPER.readTree(registeredJwks).path("keys");
-            String kid = header.path("kid").asText("");
+            String kid = header.path("kid").asString("");
             JsonNode key = null;
             for (JsonNode k : keys) {
-                if (!"EC".equals(k.path("kty").asText()) || !k.path("d").isMissingNode()) continue;
-                if (kid.isEmpty() ? keys.size() == 1 : kid.equals(k.path("kid").asText())) key = k;
+                if (!"EC".equals(k.path("kty").asString()) || !k.path("d").isMissingNode()) continue;
+                if (kid.isEmpty() ? keys.size() == 1 : kid.equals(k.path("kid").asString())) key = k;
             }
             if (key == null || !JwtService.verifyEs256(key, parts[0] + "." + parts[1], parts[2])) return null;
 
@@ -53,10 +53,10 @@ final class ClientAssertions {
             long exp = payload.path("exp").asLong(0);
             long iat = payload.path("iat").asLong(0);
             if (now > exp || iat > now + 60 || exp - iat > 300) return null;
-            if (!clientId.equals(payload.path("iss").asText()) || !clientId.equals(payload.path("sub").asText())) return null;
+            if (!clientId.equals(payload.path("iss").asString()) || !clientId.equals(payload.path("sub").asString())) return null;
             JsonNode aud = payload.path("aud");
-            if (!aud.isTextual() || !expectedIssuer.equals(aud.asText())) return null;
-            String jti = payload.path("jti").asText("");
+            if (!aud.isString() || !expectedIssuer.equals(aud.asString())) return null;
+            String jti = payload.path("jti").asString("");
             if (jti.isBlank() || SEEN_JTI.putIfAbsent(clientId + ":" + jti, exp) != null) return null;
             if (SEEN_JTI.size() > 10_000) SEEN_JTI.entrySet().removeIf(e -> e.getValue() < now);
             return clientId;
@@ -78,8 +78,8 @@ final class ClientAssertions {
             JsonNode header = MAPPER.readTree(Base64.getUrlDecoder().decode(parts[0]));
             JsonNode payload = MAPPER.readTree(Base64.getUrlDecoder().decode(parts[1]));
 
-            if (!"ES256".equals(header.path("alg").asText())
-                || !"JWT".equalsIgnoreCase(header.path("typ").asText("JWT"))) {
+            if (!"ES256".equals(header.path("alg").asString())
+                || !"JWT".equalsIgnoreCase(header.path("typ").asString("JWT"))) {
                 return null;
             }
             JsonNode jwk = header.path("jwk");
@@ -96,13 +96,13 @@ final class ClientAssertions {
             if (now > payload.path("exp").asLong() || now < payload.path("iat").asLong() - 60) {
                 return null;
             }
-            String iss = payload.path("iss").asText();
-            if (iss.isBlank() || !iss.equals(payload.path("sub").asText())) {
+            String iss = payload.path("iss").asString();
+            if (iss.isBlank() || !iss.equals(payload.path("sub").asString())) {
                 return null;
             }
             // aud MUST equal the issuer string (FAPI 2.0 — array form is rejected)
             JsonNode aud = payload.path("aud");
-            if (!aud.isTextual() || !expectedIssuer.equals(aud.asText())) {
+            if (!aud.isString() || !expectedIssuer.equals(aud.asString())) {
                 return null;
             }
             return iss;

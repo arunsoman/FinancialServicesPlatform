@@ -1,7 +1,7 @@
 package com.fsp.shared;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -122,11 +122,11 @@ public final class JwtService {
     /** P-256 EC public key from a JWK (kty EC, crv P-256, x/y base64url). */
     public static java.security.interfaces.ECPublicKey ecPublicKeyFromJwk(JsonNode jwk) {
         try {
-            if (!"EC".equals(jwk.path("kty").asText()) || !"P-256".equals(jwk.path("crv").asText())) {
+            if (!"EC".equals(jwk.path("kty").asString()) || !"P-256".equals(jwk.path("crv").asString())) {
                 throw new IllegalArgumentException("unsupported key type/curve");
             }
-            BigInteger x = new BigInteger(1, Base64.getUrlDecoder().decode(jwk.path("x").asText()));
-            BigInteger y = new BigInteger(1, Base64.getUrlDecoder().decode(jwk.path("y").asText()));
+            BigInteger x = new BigInteger(1, Base64.getUrlDecoder().decode(jwk.path("x").asString()));
+            BigInteger y = new BigInteger(1, Base64.getUrlDecoder().decode(jwk.path("y").asString()));
             java.security.spec.ECParameterSpec spec = p256Spec();
             return (java.security.interfaces.ECPublicKey) KeyFactory.getInstance("EC")
                 .generatePublic(new java.security.spec.ECPublicKeySpec(new java.security.spec.ECPoint(x, y), spec));
@@ -221,12 +221,12 @@ public final class JwtService {
     public static String jwkThumbprint(JsonNode jwk) {
         try {
             String cano;
-            if ("EC".equals(jwk.path("kty").asText())) {
-                cano = "{\"crv\":\"" + jwk.path("crv").asText() + "\",\"kty\":\"EC\",\"x\":\""
-                    + jwk.path("x").asText() + "\",\"y\":\"" + jwk.path("y").asText() + "\"}";
-            } else if ("RSA".equals(jwk.path("kty").asText())) {
-                cano = "{\"e\":\"" + jwk.path("e").asText() + "\",\"kty\":\"RSA\",\"n\":\""
-                    + jwk.path("n").asText() + "\"}";
+            if ("EC".equals(jwk.path("kty").asString())) {
+                cano = "{\"crv\":\"" + jwk.path("crv").asString() + "\",\"kty\":\"EC\",\"x\":\""
+                    + jwk.path("x").asString() + "\",\"y\":\"" + jwk.path("y").asString() + "\"}";
+            } else if ("RSA".equals(jwk.path("kty").asString())) {
+                cano = "{\"e\":\"" + jwk.path("e").asString() + "\",\"kty\":\"RSA\",\"n\":\""
+                    + jwk.path("n").asString() + "\"}";
             } else {
                 throw new IllegalArgumentException("unsupported kty");
             }
@@ -247,12 +247,12 @@ public final class JwtService {
         if (parts.length != 3) return null;
         try {
             JsonNode headerNode = MAPPER.readTree(Base64.getUrlDecoder().decode(parts[0]));
-            if (!"RS256".equals(headerNode.path("alg").asText())) return null;
-            String kid = headerNode.path("kid").asText(KID);
+            if (!"RS256".equals(headerNode.path("alg").asString())) return null;
+            String kid = headerNode.path("kid").asString(KID);
             JsonNode jwk = jwksByKeyId.get(kid);
-            if (jwk == null || !"RSA".equals(jwk.path("kty").asText())) return null;
+            if (jwk == null || !"RSA".equals(jwk.path("kty").asString())) return null;
             Signature sig = Signature.getInstance("SHA256withRSA");
-            sig.initVerify(publicKeyFrom(jwk.path("n").asText(), jwk.path("e").asText()));
+            sig.initVerify(publicKeyFrom(jwk.path("n").asString(), jwk.path("e").asString()));
             sig.update((parts[0] + "." + parts[1]).getBytes(StandardCharsets.US_ASCII));
             if (!sig.verify(Base64.getUrlDecoder().decode(parts[2]))) return null;
 
@@ -260,8 +260,8 @@ public final class JwtService {
             long now = Instant.now().getEpochSecond();
             if (now > payload.path("exp").asLong()) return null;
             if (now < payload.path("nbf").asLong(0)) return null;
-            if (expectedIssuer != null && !expectedIssuer.equals(payload.path("iss").asText())) return null;
-            if (expectedAudience != null && !expectedAudience.equals(payload.path("aud").asText())) return null;
+            if (expectedIssuer != null && !expectedIssuer.equals(payload.path("iss").asString())) return null;
+            if (expectedAudience != null && !expectedAudience.equals(payload.path("aud").asString())) return null;
             return toClaims(payload);
         } catch (Exception e) {
             return null;
@@ -270,14 +270,14 @@ public final class JwtService {
 
     public static Claims toClaims(JsonNode payload) {
         return new Claims(
-            payload.path("sub").asText(),
-            payload.path("tid").asText(),
-            payload.path("uname").asText(),
-            payload.path("clid").asText(),
+            payload.path("sub").asString(),
+            payload.path("tid").asString(),
+            payload.path("uname").asString(),
+            payload.path("clid").asString(),
             payload.path("roles").isMissingNode() ? List.of() : mapToStringList(payload.path("roles")),
             Instant.ofEpochSecond(payload.path("iat").asLong()),
             Instant.ofEpochSecond(payload.path("exp").asLong()),
-            payload.path("aud").asText());
+            payload.path("aud").asString());
     }
 
     private static List<String> mapToStringList(JsonNode array) {
@@ -286,7 +286,7 @@ public final class JwtService {
 
     private static List<String> mapToStringListStatic(JsonNode array) {
         java.util.ArrayList<String> out = new java.util.ArrayList<>();
-        array.forEach(n -> out.add(n.asText()));
+        array.forEach(n -> out.add(n.asString()));
         return List.copyOf(out);
     }
 
@@ -345,7 +345,7 @@ public final class JwtService {
         try {
             Map<String, JsonNode> out = new HashMap<>();
             JsonNode root = MAPPER.readTree(jwksJson);
-            root.path("keys").forEach(k -> out.put(k.path("kid").asText("fsp-idp-sign-1"), k));
+            root.path("keys").forEach(k -> out.put(k.path("kid").asString("fsp-idp-sign-1"), k));
             return out;
         } catch (Exception e) {
             throw new IllegalStateException("jwks parse failed", e);

@@ -96,13 +96,13 @@ public class CatalogRouteTable {
                 .header("X-FSP-Internal-Credential", props.getInternalCredential())
                 .retrieve().toEntity(String.class);
             if (res.getStatusCode().is2xxSuccessful() && res.getBody() != null) {
-                var root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(res.getBody());
-                String newDigest = root.path("digest").asText("unknown");
+                var root = new tools.jackson.databind.ObjectMapper().readTree(res.getBody());
+                String newDigest = root.path("digest").asString("unknown");
                 CopyOnWriteArrayList<Route> rebuilt = new CopyOnWriteArrayList<>();
                 root.path("operations").forEach(op -> {
-                    String method = op.path("method").asText();
-                    String path = op.path("pathPattern").asText();
-                    String id = op.path("operationId").asText();
+                    String method = op.path("method").asString();
+                    String path = op.path("pathPattern").asString();
+                    String id = op.path("operationId").asString();
                     if (method != null && !method.isBlank() && path.startsWith("/v1/")) {
                         rebuilt.add(new Route(method, path, compile(path), id));
                     }
@@ -139,26 +139,26 @@ public class CatalogRouteTable {
                 .header("X-FSP-Internal-Credential", props.getInternalCredential())
                 .retrieve().toEntity(String.class);
             if (res.getStatusCode().is2xxSuccessful() && res.getBody() != null) {
-                var root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(res.getBody());
+                var root = new tools.jackson.databind.ObjectMapper().readTree(res.getBody());
                 CopyOnWriteArrayList<Map.Entry<String, String>> rebuilt =
                     new CopyOnWriteArrayList<>();
                 List<PluginOp> ops = new java.util.ArrayList<>();
-                root.fields().forEachRemaining(entry -> {
+                root.properties().forEach(entry -> {
                     String code = entry.getKey();
                     var v = entry.getValue();
-                    String baseUrl = v.isTextual() ? v.asText() : v.path("baseUrl").asText();
+                    String baseUrl = v.isString() ? v.asString() : v.path("baseUrl").asString();
                     boolean suspended = v.path("suspended").asBoolean(false);   // four-eyes suspension → 503
                     rebuilt.add(new java.util.AbstractMap.SimpleEntry<>(code, baseUrl));
                     String prefix = "/v1/plugins/" + code + "/";
                     v.path("operations").forEach(op -> {
-                        String path = op.path("path").asText();
-                        String method = op.path("method").asText().toUpperCase();
-                        String perm = op.path("permission").asText();
+                        String path = op.path("path").asString();
+                        String method = op.path("method").asString().toUpperCase();
+                        String perm = op.path("permission").asString();
                         // a manifest may only contribute routes under its own prefix, each with a permission
                         if (path.startsWith(prefix) || path.equals(prefix.substring(0, prefix.length() - 1))) {
                             if (!perm.isBlank() && !method.isBlank()) {
                                 ops.add(new PluginOp(code, baseUrl, method, path, compile(path),
-                                    op.path("id").asText(), perm, suspended));
+                                    op.path("id").asString(), perm, suspended));
                             }
                         } else {
                             log.warn("gateway_plugin_op_rejected plugin={} path={} reason=outside_prefix", code, path);
@@ -242,13 +242,13 @@ public class CatalogRouteTable {
                 log.warn(logPrefix + "_catalog_fetch_failed status={}", res.getStatusCode().value());
                 return List.of();
             }
-            var root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(res.getBody());
+            var root = new tools.jackson.databind.ObjectMapper().readTree(res.getBody());
             List<ServiceOp> rebuilt = new java.util.ArrayList<>();
             root.path("operations").forEach(op -> {
-                String method = op.path("method").asText().toUpperCase();
-                String path = op.path("pathPattern").asText();
-                String id = op.path("operationId").asText();
-                String perm = op.path("permission").asText();
+                String method = op.path("method").asString().toUpperCase();
+                String path = op.path("pathPattern").asString();
+                String id = op.path("operationId").asString();
+                String perm = op.path("permission").asString();
                 if (path.startsWith(namespace) && !method.isBlank() && !id.isBlank()) {
                     rebuilt.add(new ServiceOp(component, baseUrl, method, path,
                         compile(path), id, perm));

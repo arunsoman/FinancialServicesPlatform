@@ -3,7 +3,7 @@ package com.fsp.plugin.inventory.service;
 import com.fsp.plugin.inventory.api.ApiProblemException;
 import com.fsp.plugin.inventory.domain.IdempotencyRecord;
 import com.fsp.plugin.inventory.repository.IdempotencyRecordRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.slf4j.MDC;
 
 import java.util.Map;

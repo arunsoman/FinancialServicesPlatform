@@ -15,7 +15,7 @@ import com.fsp.core.rbac.RoleTemplates;
 import com.fsp.core.rbac.UserRole;
 import com.fsp.core.tenant.Tenant;
 import com.fsp.core.tenant.TenantRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;

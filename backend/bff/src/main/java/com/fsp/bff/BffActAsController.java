@@ -1,8 +1,8 @@
 package com.fsp.bff;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.fsp.bff.BffDtos.SessionUser;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -84,14 +84,14 @@ public class BffActAsController {
             return forwardProblem(up.status(), up.body());
         }
         JsonNode view = parseView(up.body());
-        if (view == null || !StringUtils.hasText(view.path("sessionId").asText())) {
+        if (view == null || !StringUtils.hasText(view.path("sessionId").asString())) {
             return problem(502, "ACT_AS_UPSTREAM_BAD", "core returned no act-as session");
         }
         // One live act-as session per BFF session; core already ends the person's previous
         // row on a new start — the BFF cache must never lag behind that.
-        sessionOf(request).setAttribute(SESSION_ACT_AS, view.path("sessionId").asText());
+        sessionOf(request).setAttribute(SESSION_ACT_AS, view.path("sessionId").asString());
         log.info("bff_act_as_started username={} targetTenantId={} sessionId={}",
-            user.username(), view.path("targetTenantId").asText(), view.path("sessionId").asText());
+            user.username(), view.path("targetTenantId").asString(), view.path("sessionId").asString());
         return ResponseEntity.ok(wrap(view, true));
     }
 

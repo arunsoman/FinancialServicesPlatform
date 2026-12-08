@@ -456,9 +456,9 @@ public class KycCaseService {
     @Transactional
     public void event(KycCase c, String type, String actorName, String note) {
         try {
-            recordEvent(c.id, c.ownerTenantId, type, new com.fasterxml.jackson.databind.ObjectMapper()
+            recordEvent(c.id, c.ownerTenantId, type, new tools.jackson.databind.ObjectMapper()
                 .writeValueAsString(Map.of("actorName", actorName == null ? "" : actorName, "note", note == null ? "" : note)));
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (tools.jackson.core.JacksonException e) {
             throw new IllegalStateException(e);
         }
     }

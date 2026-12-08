@@ -1,7 +1,7 @@
 package com.fsp.core.ledger;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.core.plane.PlaneEvent;
 import com.fsp.core.plane.PlaneEventHandler;
 import lombok.extern.slf4j.Slf4j;
@@ -40,10 +40,10 @@ public class TenantRegistryProjection implements PlaneEventHandler {
     @Override
     public void handle(PlaneEvent event) {
         JsonNode p = read(event.payload());
-        UUID id = UUID.fromString(p.path("tenantId").asText());
+        UUID id = UUID.fromString(p.path("tenantId").asString());
         long version = p.path("version").asLong(0);
 
-        if ("DELETE".equals(p.path("op").asText())) {
+        if ("DELETE".equals(p.path("op").asString())) {
             int gone = jdbc.update("""
                 DELETE FROM back_office.tenant_registry r WHERE r.id = ?
                    AND NOT EXISTS (SELECT 1 FROM back_office.books b WHERE b.tenant_id = r.id)
@@ -58,7 +58,7 @@ public class TenantRegistryProjection implements PlaneEventHandler {
             return;
         }
 
-        String status = p.path("status").asText();
+        String status = p.path("status").asString();
         int changed = jdbc.update("""
             INSERT INTO back_office.tenant_registry AS r
                    (id, parent_tenant_id, hierarchy_path, type, sub_type, status, legal_name, source_version, projected_at)
@@ -68,7 +68,7 @@ public class TenantRegistryProjection implements PlaneEventHandler {
                    type = EXCLUDED.type, sub_type = EXCLUDED.sub_type, status = EXCLUDED.status,
                    legal_name = EXCLUDED.legal_name, source_version = EXCLUDED.source_version, projected_at = now()
              WHERE r.source_version <= EXCLUDED.source_version""",
-            id, uuidOrNull(p.path("parentTenantId")), p.path("hierarchyPath").asText(), p.path("type").asText(),
+            id, uuidOrNull(p.path("parentTenantId")), p.path("hierarchyPath").asString(), p.path("type").asString(),
             textOrNull(p.path("subType")), status, textOrNull(p.path("legalName")), version);
         if (changed == 0) {
             log.info("tenant_registry_stale_event_ignored tenantId={} version={}", id, version);
@@ -87,10 +87,10 @@ public class TenantRegistryProjection implements PlaneEventHandler {
     }
 
     static UUID uuidOrNull(JsonNode n) {
-        return n == null || n.isNull() || n.isMissingNode() || n.asText().isBlank() ? null : UUID.fromString(n.asText());
+        return n == null || n.isNull() || n.isMissingNode() || n.asString().isBlank() ? null : UUID.fromString(n.asString());
     }
 
     static String textOrNull(JsonNode n) {
-        return n == null || n.isNull() || n.isMissingNode() ? null : n.asText();
+        return n == null || n.isNull() || n.isMissingNode() ? null : n.asString();
     }
 }

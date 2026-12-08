@@ -1,7 +1,7 @@
 package com.fsp.core.notify.push;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -52,8 +52,8 @@ public class FcmPublisher implements PushPublisher {
         String raw = cfg.getFcmCredentialsJson().trim();
         if (Files.exists(Path.of(raw))) raw = Files.readString(Path.of(raw));
         JsonNode sa = MAPPER.readTree(raw);
-        this.clientEmail = sa.path("client_email").asText();
-        String pkPem = sa.path("private_key").asText();
+        this.clientEmail = sa.path("client_email").asString();
+        String pkPem = sa.path("private_key").asString();
         if (clientEmail.isBlank() || pkPem.isBlank()) {
             throw new IllegalStateException("fsp.push.fcm credentials json lacks client_email/private_key");
         }
@@ -86,7 +86,7 @@ public class FcmPublisher implements PushPublisher {
             HttpResponse<String> resp = http.send(request, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() == 200) return new PushWire.PublishOutcome.Delivered();
             String error = MAPPER.readTree(resp.body()).path("error").path("details").path(0)
-                .path("errorCode").asText("");
+                .path("errorCode").asString("");
             boolean unregistered = resp.statusCode() == 404 || error.contains("UNREGISTERED") || error.contains("INVALID_ARGUMENT");
             return new PushWire.PublishOutcome.Unreachable(unregistered,
                 "fcm answered " + resp.statusCode() + (error.isBlank() ? "" : " " + error));
@@ -137,7 +137,7 @@ public class FcmPublisher implements PushPublisher {
             throw new IllegalStateException("fcm token exchange failed: " + resp.statusCode());
         }
         JsonNode node = MAPPER.readTree(resp.body());
-        cachedToken = node.path("access_token").asText();
+        cachedToken = node.path("access_token").asString();
         tokenExpiry = Instant.now().plus(Duration.ofMinutes(45));
         return cachedToken;
     }

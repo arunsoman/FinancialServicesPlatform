@@ -1,6 +1,6 @@
 package com.fsp.core.orders;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.fsp.core.common.Actor;
 import com.fsp.core.common.ApiException;
 import com.fsp.core.common.HashUtil;
@@ -266,7 +266,7 @@ public class SkuOrderService {
     }
 
     private static String chargetate(JsonNode charge) {
-        return charge.path("state").asText("UNKNOWN");
+        return charge.path("state").asString("UNKNOWN");
     }
 
     private static void validRef(String v, String field) {

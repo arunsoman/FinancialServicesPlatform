@@ -1,6 +1,6 @@
 package com.fsp.psp.acquire;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.psp.connector.BankConnector;
 import com.fsp.shared.rails.RailCapability;
 import com.fsp.shared.rails.RailGuard;
@@ -131,13 +131,13 @@ public class AcquirerRestGateway implements AcquirerGateway {
         if (sc >= 200 && sc < 300) {
             try {
                 var root = mapper.readTree(body);
-                String status = root.path("status").asText("");
-                String railRef = root.path("rail_ref").asText(null);
+                String status = root.path("status").asString("");
+                String railRef = root.path("rail_ref").asString(null);
                 if ("authorized".equalsIgnoreCase(status)) {
                     return new RailResult.Accepted(railRef, null);
                 }
                 if ("pending".equalsIgnoreCase(status) || "pending".equalsIgnoreCase(
-                        root.path("state").asText(""))) {
+                        root.path("state").asString(""))) {
                     return new RailResult.AcceptedPending(railRef);
                 }
                 return new RailResult.Rejected("PSP_SCHEME_UNPARSEABLE", true);

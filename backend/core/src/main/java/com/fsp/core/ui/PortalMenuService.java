@@ -1,13 +1,12 @@
 package com.fsp.core.ui;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.core.common.ApiException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.IOException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -46,7 +45,7 @@ public class PortalMenuService {
         JsonNode tree;
         try {
             tree = MAPPER.readTree(published.layoutJson);
-        } catch (IOException e) {
+        } catch (tools.jackson.core.JacksonException e) {
             log.error("ui_menu_layout_unreadable portal={} layoutId={}", portal, published.id);
             throw ApiException.badRequest("UI_MENU_INVALID", "The published layout is not valid JSON");
         }
@@ -76,9 +75,9 @@ public class PortalMenuService {
     private static List<String> strings(String json) {
         try {
             List<String> out = new ArrayList<>();
-            for (JsonNode n : MAPPER.readTree(json)) out.add(n.asText());
+            for (JsonNode n : MAPPER.readTree(json)) out.add(n.asString());
             return out;
-        } catch (IOException e) {
+        } catch (tools.jackson.core.JacksonException e) {
             return List.of();
         }
     }

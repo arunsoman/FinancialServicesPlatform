@@ -1,9 +1,9 @@
 package com.fsp.core.plane;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -35,12 +35,12 @@ final class PlaneEventWire {
         JsonNode body = read(json);
         List<PlaneEvent> events = new ArrayList<>();
         for (JsonNode e : body.path("events")) {
-            events.add(new PlaneEvent(e.path("id").asLong(), e.path("aggregateType").asText(),
-                UUID.fromString(e.path("aggregateId").asText()), e.path("eventName").asText(),
-                e.path("payload").asText(), e.path("correlationId").asText(null),
-                e.hasNonNull("createdAt") ? Instant.parse(e.path("createdAt").asText()) : null));
+            events.add(new PlaneEvent(e.path("id").asLong(), e.path("aggregateType").asString(),
+                UUID.fromString(e.path("aggregateId").asString()), e.path("eventName").asString(),
+                e.path("payload").asString(), e.path("correlationId").asString(null),
+                e.hasNonNull("createdAt") ? Instant.parse(e.path("createdAt").asString()) : null));
         }
-        return new Request(body.path("source").asText(""), events);
+        return new Request(body.path("source").asString(""), events);
     }
 
     static String response(List<PlaneEventReceiver.Result> results) {
@@ -56,8 +56,8 @@ final class PlaneEventWire {
         List<PlaneEventReceiver.Result> out = new ArrayList<>();
         for (JsonNode r : read(json).path("results")) {
             out.add(new PlaneEventReceiver.Result(r.path("id").asLong(),
-                PlaneEventReceiver.Outcome.valueOf(r.path("outcome").asText("FAILED")),
-                r.path("detail").isNull() || r.path("detail").isMissingNode() ? null : r.path("detail").asText()));
+                PlaneEventReceiver.Outcome.valueOf(r.path("outcome").asString("FAILED")),
+                r.path("detail").isNull() || r.path("detail").isMissingNode() ? null : r.path("detail").asString()));
         }
         return out;
     }

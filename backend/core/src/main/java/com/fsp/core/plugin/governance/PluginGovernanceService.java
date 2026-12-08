@@ -1,7 +1,7 @@
 package com.fsp.core.plugin.governance;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.core.approval.ApprovalRequest;
 import com.fsp.core.approval.ApprovalRequestRepository;
 import com.fsp.core.common.ApiException;
@@ -74,10 +74,10 @@ public class PluginGovernanceService {
         TreeSet<String> perms = new TreeSet<>();
         try {
             JsonNode m = MAPPER.readTree(t.manifest);
-            name = m.path("name").asText(t.code);
+            name = m.path("name").asString(t.code);
             for (JsonNode op : m.path("operations")) {
                 ops++;
-                String p = op.path("permission").asText();
+                String p = op.path("permission").asString();
                 if (!p.isBlank()) perms.add(p);
             }
         } catch (Exception e) {

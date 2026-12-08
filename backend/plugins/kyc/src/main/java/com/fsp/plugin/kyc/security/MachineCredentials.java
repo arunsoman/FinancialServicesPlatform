@@ -1,7 +1,7 @@
 package com.fsp.plugin.kyc.security;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fsp.shared.ActorAssertion;
 import com.fsp.shared.Es256;
 import lombok.extern.slf4j.Slf4j;
@@ -141,7 +141,7 @@ public class MachineCredentials {
                 .body(body)
                 .retrieve().body(String.class);
             JsonNode n = MAPPER.readTree(res);
-            String t = n.path("access_token").asText(n.path("accessToken").asText(""));
+            String t = n.path("access_token").asString(n.path("accessToken").asString(""));
             long ttl = n.path("expires_in").asLong(n.path("expiresIn").asLong(300));
             if (t.isBlank()) throw new IllegalStateException("token response without access_token");
             token = t;
