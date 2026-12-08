@@ -222,6 +222,11 @@
       "at": "2026-11-24T05:47:28.769Z",
       "event": "e2e-ok",
       "detail": "workbench+portal live"
+    },
+    {
+      "at": "2026-12-08T22:16:13.055Z",
+      "event": "e2e-ok",
+      "detail": "workbench"
     }
   ],
   "requirement": "Invoicing with 30-day credit terms by default and built-in payment options (e-money wallet, bank transfer, card via PSP hosted page), a menu entry in every portal, integrated with core",
@@ -258,7 +263,7 @@
   },
   "e2e": {
     "workbench": {
-      "at": "2026-11-24T05:47:28.769Z",
+      "at": "2026-12-08T22:16:13.055Z",
       "ok": true,
       "uiHash": "41e7d6082ca512c0"
     },

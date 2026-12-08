@@ -1,9 +1,12 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { useWidgetRuntime, usePortData } from '../../core/runtime';
 import { Button, Chip, EmptyState, PageHeader, Panel } from '../../../ui/atoms';
 import { PAGE_SIZE, shortId } from './data';
 import type { AuditPage } from './data';
+import { TRAILS, trailOf, trailSource } from './model';
+import type { Trail } from './model';
 
 function when(iso: string | null): string {
   if (!iso) return '—';
@@ -16,16 +19,38 @@ function when(iso: string | null): string {
 
 export function AuditTrail() {
   const { port, context } = useWidgetRuntime();
+  const [params, setParams] = useSearchParams();
+  const trail = trailOf(params.get('trail'));
   const [page, setPage] = useState(0);
   const audit = usePortData<AuditPage>(
-    () => port.request('audit.trail.page', { page: String(page), size: String(PAGE_SIZE) }),
-    [context.orgId, page],
+    () => port.request(trailSource(trail), { page: String(page), size: String(PAGE_SIZE) }),
+    [context.orgId, trail, page],
+  );
+  const pick = (next: Trail) => {
+    setPage(0);
+    setParams((p) => {
+      const n = new URLSearchParams(p);
+      if (next === 'money') n.set('trail', 'money');
+      else n.delete('trail');
+      return n;
+    }, { replace: true });
+  };
+  const hint = TRAILS.find((t) => t.id === trail)?.hint ?? '';
+  const tabs = (
+    <div role="tablist" aria-label="Audit trail" className="flex gap-1">
+      {TRAILS.map((t) => (
+        <button key={t.id} type="button" role="tab" aria-selected={trail === t.id}
+          className={trail === t.id ? 'fsp-chip fsp-chip-accent' : 'fsp-chip'} onClick={() => pick(t.id)}>
+          {t.label}
+        </button>
+      ))}
+    </div>
   );
 
   if (audit.state === 'loading') {
     return (
       <Panel className="p-4">
-        <PageHeader title="Audit trail" />
+        <PageHeader title="Audit trail" actions={tabs} />
         <div className="grid gap-2" aria-busy="true">
           {[0, 1, 2, 3].map((n) => (
             <div key={n} className="h-8 rounded-lg bg-raised" />
@@ -44,6 +69,7 @@ export function AuditTrail() {
   if (audit.state === 'error') {
     return (
       <Panel className="p-4">
+        <PageHeader title="Audit trail" actions={tabs} />
         <EmptyState title="Couldn’t load the audit trail" hint={audit.problem?.detail} />
         <div className="mt-3 flex justify-center">
           <Button variant="ghost" onClick={audit.reload}>Try again</Button>
@@ -55,6 +81,7 @@ export function AuditTrail() {
   if (audit.state === 'empty' || rows.length === 0) {
     return (
       <Panel className="p-4">
+        <PageHeader title="Audit trail" subtitle={hint} actions={tabs} />
         <EmptyState title="No audit entries yet" hint="Actions in this organization are recorded here." />
       </Panel>
     );
@@ -65,7 +92,7 @@ export function AuditTrail() {
 
   return (
     <Panel className="p-4">
-      <PageHeader title="Audit trail" subtitle={`${total} entries · newest first`} />
+      <PageHeader title="Audit trail" subtitle={`${hint} ${total} entries · newest first`} actions={tabs} />
       <div className="overflow-x-auto">
         <table className="w-full border-separate border-spacing-0 text-sm">
           <thead>

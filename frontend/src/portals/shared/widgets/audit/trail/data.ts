@@ -36,6 +36,8 @@ export function shortId(v: string | null): string {
 
 export const sources: DataSources = {
   'audit.trail.page': { '*': { method: 'GET', path: '/api/tenants/{tenantId}/audit', query: ['page', 'size'] } },
+  // #21: the Back Office keeps the money trail in its own append-only log
+  'audit.trail.money': { '*': { method: 'GET', path: '/api/backoffice/tenants/{tenantId}/audit', query: ['page', 'size'] } },
 };
 
 export const commands: DataSources = {};
@@ -69,6 +71,15 @@ export const fixtures = {
       row(3, 'TENANT_VERIFICATION_VERIFIED', 'TENANT', '2026-11-17T16:40:00Z', true),
       row(4, 'PLUGIN_REGISTER_SUBMITTED', 'PLUGIN_TYPE', '2026-11-17T09:12:30Z', false),
       row(5, 'APPROVAL_REJECTED', 'APPROVAL_REQUEST', '2026-11-16T14:00:00Z', true),
+    ]),
+    empty: page([]),
+    error: null,
+  },
+  'audit.trail.money': {
+    default: page([
+      { ...row(6, 'JE_POSTED', 'JOURNAL_ENTRY', '2026-11-18T12:01:09Z', true), bookId: '00000000-0000-0000-0000-0000000000b1' },
+      row(7, 'BANK_ACCOUNT_CREATE_REQUESTED', 'BANK_ACCOUNT', '2026-11-18T09:44:51Z', false),
+      row(8, 'INVOICE_ISSUED', 'INVOICE', '2026-11-17T08:30:00Z', false),
     ]),
     empty: page([]),
     error: null,

@@ -1,0 +1,117 @@
+{
+  "id": "audit.trail",
+  "stage": "ui",
+  "ops": [
+    {
+      "name": "audit.trail.page",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/tenants/{tenantId}/audit",
+      "status": "REUSE",
+      "opId": "audit.list",
+      "permission": "audit.view",
+      "risk": "READ"
+    },
+    {
+      "name": "audit.trail.money",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/backoffice/tenants/{tenantId}/audit",
+      "status": "REUSE",
+      "opId": "audit.list",
+      "permission": "audit.view",
+      "risk": "READ"
+    }
+  ],
+  "createdAt": "2026-12-08T22:13:46.761Z",
+  "history": [
+    {
+      "at": "2026-12-08T22:13:46.761Z",
+      "event": "planned",
+      "detail": "Audit trail shows the Engagement (organization) trail and the Back Office money trail, one server-paged tab each (#21 ADR-0001 §8.2)"
+    },
+    {
+      "at": "2026-12-08T22:13:52.167Z",
+      "event": "verify-ok"
+    },
+    {
+      "at": "2026-12-08T22:14:12.182Z",
+      "event": "e2e-failed",
+      "detail": "workbench+portal"
+    },
+    {
+      "at": "2026-12-08T22:14:51.347Z",
+      "event": "e2e-failed",
+      "detail": "workbench+portal"
+    },
+    {
+      "at": "2026-12-08T22:15:28.204Z",
+      "event": "e2e-ok",
+      "detail": "workbench+portal"
+    },
+    {
+      "at": "2026-12-08T22:15:34.116Z",
+      "event": "verify-ok"
+    },
+    {
+      "at": "2026-12-08T22:15:42.209Z",
+      "event": "registered",
+      "detail": "audit.trail@1.1.0 by platform-admin"
+    }
+  ],
+  "requirement": "Audit trail shows the Engagement (organization) trail and the Back Office money trail, one server-paged tab each (#21 ADR-0001 §8.2)",
+  "verify": {
+    "at": "2026-12-08T22:15:34.116Z",
+    "ok": true,
+    "uiHash": "f9e958a8d0b39741",
+    "steps": [
+      {
+        "step": "operations + code rules",
+        "ok": true
+      },
+      {
+        "step": "widgets:check",
+        "ok": true
+      },
+      {
+        "step": "tsc --noEmit (widget scope)",
+        "ok": true
+      },
+      {
+        "step": "eslint",
+        "ok": true
+      },
+      {
+        "step": "vitest",
+        "ok": true
+      },
+      {
+        "step": "widgets:skill fresh (warning only in stage 1)",
+        "ok": true
+      }
+    ]
+  },
+  "screen": {
+    "portalPath": "/admin",
+    "user": "platform-admin"
+  },
+  "e2e": {
+    "workbench": {
+      "at": "2026-12-08T22:15:28.204Z",
+      "ok": true,
+      "uiHash": "f9e958a8d0b39741"
+    },
+    "portal": {
+      "at": "2026-12-08T22:15:28.204Z",
+      "ok": true,
+      "uiHash": "f9e958a8d0b39741",
+      "live": false
+    }
+  },
+  "registered": {
+    "at": "2026-12-08T22:15:42.138Z",
+    "version": "1.1.0",
+    "by": "platform-admin",
+    "uiHash": "f9e958a8d0b39741"
+  }
+}

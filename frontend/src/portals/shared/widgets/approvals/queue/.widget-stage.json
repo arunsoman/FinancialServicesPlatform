@@ -127,6 +127,11 @@
       "at": "2026-12-08T22:12:47.427Z",
       "event": "e2e-ok",
       "detail": "workbench+portal"
+    },
+    {
+      "at": "2026-12-08T22:15:53.854Z",
+      "event": "e2e-ok",
+      "detail": "workbench"
     }
   ],
   "requirement": "Approvals inbox lists Engagement and Back Office (money) four-eyes requests in one list and sends each decision to the plane that owns it (#21 ADR-0001 §8.2 step 4)",
@@ -163,7 +168,7 @@
   },
   "e2e": {
     "workbench": {
-      "at": "2026-12-08T22:12:47.427Z",
+      "at": "2026-12-08T22:15:53.853Z",
       "ok": true,
       "uiHash": "14e6f616155a8c92"
     },

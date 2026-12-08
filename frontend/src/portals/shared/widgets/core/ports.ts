@@ -30,8 +30,11 @@ type Recorder = (r: CallRecord) => void;
 export function isEmpty(v: unknown): boolean {
   if (v === null || v === undefined) return true;
   if (Array.isArray(v)) return v.length === 0;
-  const items = typeof v === 'object' ? (v as { items?: unknown }).items : undefined;
-  return Array.isArray(items) && items.length === 0;
+  if (typeof v !== 'object') return false;
+  // REST collection standard `{ items }`, and the legacy Spring Page `{ content }` (e.g. the audit trail)
+  const { items, content } = v as { items?: unknown; content?: unknown };
+  const list = Array.isArray(items) ? items : content;
+  return Array.isArray(list) && list.length === 0;
 }
 
 function statusOf(err: unknown): CallRecord['status'] {

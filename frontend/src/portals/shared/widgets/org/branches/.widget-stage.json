@@ -181,6 +181,11 @@
       "at": "2026-11-24T07:23:34.369Z",
       "event": "registered",
       "detail": "org.branches@1.0.0 by platform-admin"
+    },
+    {
+      "at": "2026-12-08T22:16:37.918Z",
+      "event": "e2e-ok",
+      "detail": "workbench"
     }
   ],
   "requirement": "Branches screen: create a branch (name), list with search, edit and delete; every change maker-checker approved; list shows name, who created, who approved, created date and time",
@@ -217,7 +222,7 @@
   },
   "e2e": {
     "workbench": {
-      "at": "2026-11-23T06:56:46.565Z",
+      "at": "2026-12-08T22:16:37.918Z",
       "ok": true,
       "uiHash": "9f1ef221c2a1b0b1"
     },

@@ -28,6 +28,19 @@ function visible(el: Element): boolean {
   return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none';
 }
 
+/**
+ * True when a box between `el` and the cell scrolls or clips horizontally: what sticks out of it is
+ * not on screen — a wide table in its own scroll box is ui-std §10's pattern, not a layout fault.
+ * (That box itself is still measured: if IT sticks out of the cell, it is reported.)
+ */
+function clippedInside(el: HTMLElement, cell: HTMLElement): boolean {
+  for (let p = el.parentElement; p && p !== cell; p = p.parentElement) {
+    const ox = getComputedStyle(p).overflowX;
+    if (ox === 'auto' || ox === 'scroll' || ox === 'hidden' || ox === 'clip') return true;
+  }
+  return false;
+}
+
 export function measure(cell: HTMLElement, tier: string, mark = false): Geometry {
   const cellRect = cell.getBoundingClientRect();
   const out: Geometry = { tier, cellWidth: Math.round(cellRect.width), overflowX: [], outsideCell: [], smallTargets: [] };
@@ -47,7 +60,7 @@ export function measure(cell: HTMLElement, tier: string, mark = false): Geometry
       if (mark) el.classList.add('wb-bad');
     }
     const r = el.getBoundingClientRect();
-    if (el !== cell && !srOnly && (r.right > cellRect.right + 1 || r.left < cellRect.left - 1)) {
+    if (el !== cell && !srOnly && !clippedInside(el, cell) && (r.right > cellRect.right + 1 || r.left < cellRect.left - 1)) {
       // only report the outermost element that escapes
       const pr = el.parentElement?.getBoundingClientRect();
       if (!pr || (pr.right <= cellRect.right + 1 && pr.left >= cellRect.left - 1)) {
