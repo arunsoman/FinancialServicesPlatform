@@ -68,6 +68,10 @@ class TenantServicePspProvisioningTest {
         ArgumentCaptor<List<String>> adminKeys = ArgumentCaptor.forClass(List.class);
         verify(provisioning).ensureRole(any(), eq("TENANT_ADMIN"), anyString(), anyString(), adminKeys.capture());
         assertThat(adminKeys.getValue()).contains("org.onboard_child", "user.manage", "role.manage"); // GAP-1
+        ArgumentCaptor<List<String>> makerKeys = ArgumentCaptor.forClass(List.class);
+        verify(provisioning).ensureRole(any(), eq("TENANT_MAKER"), eq("Tenant Maker"), eq("TENANT"), makerKeys.capture());
+        assertThat(makerKeys.getValue()).contains("je.create", "org.onboard_child")
+            .doesNotContain("user.manage", "role.manage", "je.approve");
 
         ArgumentCaptor<Person> designated = ArgumentCaptor.forClass(Person.class);
         verify(provisioning).designateChecker(designated.capture());              // GAP-9

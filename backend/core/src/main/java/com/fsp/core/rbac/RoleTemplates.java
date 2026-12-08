@@ -6,12 +6,12 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * THE permission templates for the two roles every new organization is born with
- * ({@code TENANT_ADMIN} = maker side, {@code TENANT_CHECKER} = checker side).
+ * THE permission templates for the three built-in organization roles: UBO/admin,
+ * least-privilege maker, and checker.
  *
  * <p>One source of truth for {@code TenantService} (platform → PSP) and
  * {@code TenantChildrenService} (KYC saga → child org), and mirrored by migration
- * {@code V19__roles_governance.sql} for organizations provisioned before it existed.
+ * {@code V19__roles_governance.sql} and {@code V47__tenant_maker_role.sql} for existing organizations.
  *
  * <p>Rules (docs/onboarding-script-steps.md GAP-1):
  * <ul>
@@ -33,6 +33,7 @@ import java.util.Set;
 public final class RoleTemplates {
 
     public static final String ADMIN_ROLE = "TENANT_ADMIN";
+    public static final String MAKER_ROLE = "TENANT_MAKER";
     public static final String CHECKER_ROLE = "TENANT_CHECKER";
 
     /** Organization sub-types at the bottom of the supply chain: they never onboard children. */
@@ -51,6 +52,8 @@ public final class RoleTemplates {
     private static final List<String> ADMIN_ONBOARDING = List.of(
         "org.onboard_child", "org.create", "screening.run");
 
+    private static final Set<String> MAKER_RESTRICTED = Set.of("user.manage", "role.manage", "invoice.void.approve");
+
     private static final List<String> CHECKER_BASE = List.of(
         "je.approve", "je.view", "gl.account.approve", "gl.account.view", "bank.account.approve", "bank.account.view", "audit.view",
         "notification.view",
@@ -67,6 +70,14 @@ public final class RoleTemplates {
     /** Maker-side keys for an organization of this sub-type ({@code null} = PSP root of a chain). */
     public static List<String> adminKeys(String subType) {
         Set<String> keys = new LinkedHashSet<>(ADMIN_BASE);
+        if (!isLeaf(subType)) keys.addAll(ADMIN_ONBOARDING);
+        return List.copyOf(keys);
+    }
+
+    /** Business maker keys without user/role administration or checker-only approval keys. */
+    public static List<String> makerKeys(String subType) {
+        Set<String> keys = new LinkedHashSet<>(ADMIN_BASE);
+        keys.removeAll(MAKER_RESTRICTED);
         if (!isLeaf(subType)) keys.addAll(ADMIN_ONBOARDING);
         return List.copyOf(keys);
     }

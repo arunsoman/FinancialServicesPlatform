@@ -45,14 +45,15 @@ public class CustomerController {
                                                             @RequestBody CustomerDtos.CreateCustomer body,
                                                             HttpServletRequest request) {
         CustomerDtos.CustomerView created;
+        Actor caller = actor(request);
         try {
-            created = service.create(tenantId, body, actor(request));
+            created = service.create(tenantId, body, caller);
         } catch (DataIntegrityViolationException e) {
             // lost the race on the partial unique contact index (V36)
             log.warn("customer_create_refused reason=contact_taken_race tenant={}", tenantId);
             throw ApiException.conflict("CUSTOMER_CONTACT_TAKEN", "Email or phone is already registered.");
         }
-        sendActivation(created.personId());
+        sendActivation(created.personId(), caller);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
@@ -74,9 +75,10 @@ public class CustomerController {
                                               @PathVariable("personId") UUID personId,
                                               HttpServletRequest request) {
         var p = service.requireAwaitingActivation(tenantId, personId);
-        idp.triggerActivation(p.id); // supersedes any earlier link/code
-        service.recordActivationResent(tenantId, p, actor(request));
-        log.info("person_activation_resent personId={} tenant={} by={}", p.id, tenantId, actor(request).personId());
+        Actor caller = actor(request);
+        idp.triggerActivation(p.id, caller); // supersedes any earlier link/code
+        service.recordActivationResent(tenantId, p, caller);
+        log.info("person_activation_resent personId={} tenant={} by={}", p.id, tenantId, caller.personId());
         return new CustomerDtos.ActivationSent(p.id, p.primaryContact);
     }
 
@@ -99,9 +101,9 @@ public class CustomerController {
             str(body.get("payloadHash")), actor(request));
     }
 
-    private void sendActivation(UUID personId) {
+    private void sendActivation(UUID personId, Actor caller) {
         try {
-            idp.triggerActivation(personId);
+            idp.triggerActivation(personId, caller);
         } catch (RuntimeException e) {
             // the customer exists; the maker can re-send from the case
             log.warn("customer_activation_send_failed personId={} reason={}", personId, e.getClass().getSimpleName());

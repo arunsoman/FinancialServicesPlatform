@@ -99,6 +99,15 @@ export function CustomerPanel({ view, master, canResend, canApprove, canReject, 
       </section>
 
       <section className="grid gap-2">
+        <h3 className="text-dim text-[10.5px] font-bold uppercase tracking-[.14em]">Identification</h3>
+        <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+          <KvPair label="ID type">{c.idType ?? '—'}</KvPair>
+          <KvPair label="ID number" mono>{c.idNumber ?? '—'}</KvPair>
+          <KvPair label="ID expiry date">{c.idExpiryDate ?? '—'}</KvPair>
+        </div>
+      </section>
+
+      <section className="grid gap-2">
         <h3 className="text-dim text-[10.5px] font-bold uppercase tracking-[.14em]">Address</h3>
         {view.registeredAddress ? (
           <div className="grid gap-3 sm:grid-cols-2">

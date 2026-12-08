@@ -40,10 +40,10 @@ function buildWidgets(): Map<string, string> {
 export function checkSeed(sql: string, build: Map<string, string>): string[] {
   const problems: string[] = [];
   const seeded = new Map<string, string>();
-  for (const m of sql.matchAll(/INSERT INTO ui_widgets [^\n]*\nVALUES \('((?:[^']|'')+)', '((?:[^']|'')+)'/g)) {
+  for (const m of sql.matchAll(/INSERT INTO ui_widgets [^\n]*\r?\nVALUES \('((?:[^']|'')+)', '((?:[^']|'')+)'/g)) {
     seeded.set(unquote(m[1]), unquote(m[2]));
   }
-  const layouts = [...sql.matchAll(/-- portal: (\S+)\nINSERT INTO ui_layouts [^\n]*\nVALUES \('[^']*', '([^']*)', 'PUBLISHED', '((?:[^']|'')*)', \d+,/g)];
+  const layouts = [...sql.matchAll(/-- portal: (\S+)\r?\nINSERT INTO ui_layouts [^\n]*\r?\nVALUES \('[^']*', '([^']*)', 'PUBLISHED', '((?:[^']|'')*)', \d+,/g)];
   if (layouts.length === 0) problems.push('seed has no portal layouts');
   for (const [, label, portal, raw] of layouts) {
     let layout: { menus?: { id: string; screens: { id: string; placedWidgets: { widgetId: string }[] }[] }[] };

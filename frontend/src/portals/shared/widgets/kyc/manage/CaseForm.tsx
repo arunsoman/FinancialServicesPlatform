@@ -272,10 +272,13 @@ export function CaseForm({
             }
           >
             {err('ubos') && <Alert kind="bad">{err('ubos')}</Alert>}
+            <Alert kind="info">All owners need contact details. The first listed owner receives the organization’s UBO login and activation email.</Alert>
             {v.ubos.map((u, i) => (
               <fieldset key={u.id} className="grid gap-3 rounded-xl border border-line p-3 sm:grid-cols-2">
                 <legend className="px-1 text-[12px] font-semibold">Owner {i + 1}</legend>
                 {rowText(`ubos.${i}.fullName`, 'Full name', u.fullName, (s) => setUbo(i, { fullName: s }), { className: 'sm:col-span-2' })}
+                {rowText(`ubos.${i}.email`, 'Email', u.email, (s) => setUbo(i, { email: s }), { type: 'email', autoComplete: 'email' })}
+                {rowText(`ubos.${i}.phone`, 'Phone', u.phone, (s) => setUbo(i, { phone: s }), { type: 'tel', autoComplete: 'tel' })}
                 {rowSelect(`ubos.${i}.idDocType`, 'ID document', u.idDocType, optionsOf(master, 'idDocType'), (s) => setUbo(i, { idDocType: s }))}
                 {rowText(`ubos.${i}.idNumber`, 'ID number', u.idNumber, (s) => setUbo(i, { idNumber: s }), { hint: maskedHint(u.idNumber), autoComplete: 'off' })}
                 {rowText(`ubos.${i}.dob`, 'Date of birth', u.dob, (s) => setUbo(i, { dob: s }), { type: 'date' })}

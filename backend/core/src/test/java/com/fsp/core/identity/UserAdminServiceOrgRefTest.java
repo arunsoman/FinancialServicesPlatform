@@ -62,7 +62,7 @@ class UserAdminServiceOrgRefTest {
 
         svc = new UserAdminService(persons, mock(PersonProvisioning.class), roles, rbac, tenants, permissions,
             mock(AuditService.class), mock(OutboxService.class), mock(ApprovalService.class),
-            new ObjectMapper(), new FspProperties());
+            mock(UserManagementAuditService.class), new ObjectMapper(), new FspProperties());
     }
 
     /** The users page names the org it lists — no tenant-detail call (which needs other permissions). */

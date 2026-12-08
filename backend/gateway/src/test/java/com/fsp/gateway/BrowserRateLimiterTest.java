@@ -7,6 +7,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -23,7 +31,7 @@ class BrowserRateLimiterTest {
         void advance(Duration d) { now = now.plus(d); }
     }
 
-    private static BrowserRateLimiter limiter(TickingClock clock, int maxRequests, Duration window) {
+    private static BrowserRateLimiter limiter(Clock clock, int maxRequests, Duration window) {
         GatewayProperties props = new GatewayProperties();
         props.setRateLimit(new GatewayProperties.RateLimit(true, maxRequests, window));
         return new BrowserRateLimiter(clock, props);
@@ -74,6 +82,34 @@ class BrowserRateLimiterTest {
         BrowserRateLimiter t = new BrowserRateLimiter(new TickingClock(), props);
         for (int i = 0; i < 100; i++) {
             assertThat(t.check("client-a").allowed()).isTrue();
+        }
+    }
+
+    @Test
+    void concurrentRequestsCannotExceedThePerClientWindowLimit() throws Exception {
+        int maximum = 5;
+        int callers = 12;
+        BrowserRateLimiter limiter = limiter(Clock.systemUTC(), maximum, Duration.ofMinutes(1));
+        CountDownLatch ready = new CountDownLatch(callers);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger allowed = new AtomicInteger();
+        ExecutorService executor = Executors.newFixedThreadPool(callers);
+        List<Future<?>> requests = new ArrayList<>();
+        try {
+            for (int i = 0; i < callers; i++) {
+                requests.add(executor.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    if (limiter.check("same-client").allowed()) allowed.incrementAndGet();
+                    return null;
+                }));
+            }
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            for (Future<?> request : requests) request.get(10, TimeUnit.SECONDS);
+            assertThat(allowed).hasValue(maximum);
+        } finally {
+            executor.shutdownNow();
         }
     }
 }

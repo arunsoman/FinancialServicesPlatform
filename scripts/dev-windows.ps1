@@ -33,17 +33,35 @@ $TB_DATA = Join-Path $ROOT 'infrastructure\tigerbeetle-data'
 $COMPOSE = Join-Path $ROOT 'infrastructure\docker-compose.yml'
 
 function Resolve-CLI {
-    foreach ($c in 'podman', 'docker') {
-        if (Get-Command $c -ErrorAction SilentlyContinue) { return $c }
+    # Prefer podman if available. For docker, only use it if the daemon is actually running
+    # (Docker Desktop CLI exists even when the daemon is stopped, which causes confusing errors).
+    $podman = Get-Command podman -ErrorAction SilentlyContinue
+    if ($podman) { return 'podman' }
+    $docker = Get-Command docker -ErrorAction SilentlyContinue
+    if ($docker) {
+        # Quick check: is the docker daemon responding? Use Continue to avoid throwing on error.
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        $null = docker info 2>$null
+        $dockerOk = $LASTEXITCODE
+        $ErrorActionPreference = $prev
+        if ($dockerOk -eq 0) { return 'docker' }
     }
     throw "No container CLI found. Run scripts\windows-setup.ps1 first (Podman or Rancher Desktop)."
 }
-$CLI = Resolve-CLI
 
-# Engine-VM sizing that leaves the HOST enough RAM to also run the five JVM services.
+# Commands that do NOT need a container engine (pki uses Git Bash, docs use Node, stop is local).
+$noEngineCommands = @('pki', 'docs-refresh', 'docs-check', 'help', 'stop')
+if ($Command -notin $noEngineCommands) {
+    $CLI = Resolve-CLI
+} else {
+    $CLI = 'none'
+}
+
+# Engine-VM sizing that leaves the HOST enough RAM to also run the six JVM services.
 #   <= 9  GB total  ->  2 GB / 2 vCPU   (8 GB laptops: only postgres + tigerbeetle in the VM,
 #                                        run services natively with scripts\dev-windows.ps1 dev)
-#   <= 17 GB total  ->  5 GB / 2 vCPU   (16 GB laptops — comfortable, 'stack-up' fits)
+#   <= 17 GB total  ->  5 GB / 2 vCPU   (16 GB laptops - comfortable, 'stack-up' fits)
 #   >  17 GB total  ->  6 GB / 3 vCPU   (workstation)
 function Get-FspSizing {
     $total = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
@@ -55,19 +73,27 @@ function Get-FspSizing {
 function Invoke-Compose {
     param([string[]] $ArgsCompose)
     if ($CLI -eq 'podman') {
-        if (Get-Command docker-compose -ErrorAction SilentlyContinue) {
-            docker-compose -f $COMPOSE @ArgsCompose
-        } else {
-            podman compose -f $COMPOSE @ArgsCompose
-        }
+        podman compose -f $COMPOSE @ArgsCompose
     } else {
         docker compose -f $COMPOSE @ArgsCompose
     }
 }
 
+function Wait-ForPort {
+    param([int] $Port, [int] $TimeoutSeconds = 180)
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-NetConnection -ComputerName 127.0.0.1 -Port $Port -InformationLevel Quiet -WarningAction SilentlyContinue) {
+            return
+        }
+        Start-Sleep -Seconds 1
+    }
+    throw "Service did not become ready on port $Port within $TimeoutSeconds seconds."
+}
+
 switch ($Command) {
     'help' {
-        Write-Host "FSP dev on Windows — make-equivalents (engine: $CLI)" -ForegroundColor Magenta
+        Write-Host "FSP dev on Windows - make-equivalents (engine: $CLI)" -ForegroundColor Magenta
         Write-Host @"
   status          engine + port overview
   infra-up        start PostgreSQL (container)
@@ -76,13 +102,13 @@ switch ($Command) {
   tb-start        start TigerBeetle 0.17.9 on 127.0.0.1:3000 (container)
   tb-stop         stop TigerBeetle container
   tb-reset        wipe TigerBeetle data
-  stack-up        build + run core/idp/gateway/bff in containers
+  stack-up        build + run core/idp/gateway/bff/Manufacturer Management in containers
   stack-down      stop the container stack
   pki             regenerate dev PKI (bash -> Git for Windows)
   docs-refresh    regenerate docs/generated artifacts
   docs-check      fail if docs artifacts are stale (CI gate)
   dev             ONE COMMAND: engine + postgres + tigerbeetle + idp/core/gateway/bff
-                  (+kyc plugin) + SPA, each in its own terminal window
+                  (+Manufacturer Management + KYC plugin) + SPA, each in its own terminal window
   stop            reverse of dev: stop SPA daemons, services, tigerbeetle, postgres
   tune            resize the engine VM (sufficient: 5 GB RAM / 2 vCPU;
                   pass -MemoryMB / -Cpus to override)
@@ -92,7 +118,7 @@ switch ($Command) {
     'status' {
         Write-Host "engine: $CLI $(( & $CLI --version | Select-Object -First 1 ))" -ForegroundColor Cyan
         & $CLI ps -a --filter "name=fsp-" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" 2>$null
-        foreach ($p in 5432, 3000, 8081, 8082, 8090, 8080, 8083, 5173) {
+        foreach ($p in 5432, 3000, 8081, 8082, 8090, 8080, 8083, 8088, 5173) {
             $busy = (Test-NetConnection -ComputerName 127.0.0.1 -Port $p -WarningAction SilentlyContinue).TcpTestSucceeded
             Write-Host ("port {0,-5} {1}" -f $p, $(if ($busy) { 'OPEN' } else { 'closed' }))
         }
@@ -102,6 +128,7 @@ switch ($Command) {
     'infra-up' {
         Invoke-Compose @('up', '-d')
         Start-Sleep -Seconds 3
+        Invoke-Compose @('--profile', 'stack', 'run', '--rm', 'manufacturer-db-init')
         Invoke-Compose @('ps')
         break
     }
@@ -111,12 +138,19 @@ switch ($Command) {
     'infra-init' { New-Item -ItemType Directory -Force -Path $TB_DATA | Out-Null; break }
 
     'tb-init' {
+        # TigerBeetle format always warns "cluster id of 0 is reserved for testing" on stderr,
+        # which makes podman return exit code 1 even on success. Temporarily allow errors so
+        # $ErrorActionPreference = 'Stop' doesn't throw before we can check $LASTEXITCODE.
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
         & $CLI run --rm --user 0:0 `
             --security-opt seccomp=unconfined `
             -v "${TB_DATA}:/data" `
             --entrypoint /tigerbeetle $TB_IMAGE `
             format --cluster=0 --replica=0 --replica-count=1 /data/0_0.tigerbeetle 2>$null
-        if ($LASTEXITCODE -ne 0) { Write-Host "[warn] format skipped/failed (exit $LASTEXITCODE) — usually 'already formatted'" -ForegroundColor DarkYellow }
+        $exitCode = $LASTEXITCODE
+        $ErrorActionPreference = $prev
+        if ($exitCode -ne 0) { Write-Host "[warn] format skipped/failed (exit $exitCode) - usually 'already formatted'" -ForegroundColor DarkYellow }
         break
     }
 
@@ -151,12 +185,12 @@ switch ($Command) {
         Remove-Item $TB_DATA -Recurse -Force -ErrorAction SilentlyContinue
         New-Item -ItemType Directory -Force -Path $TB_DATA | Out-Null
         & $PSScriptRoot\dev-windows.ps1 tb-init
-        Write-Host "[ ok  ] TigerBeetle data reset — run dev-windows.ps1 tb-start"
+        Write-Host "[ ok  ] TigerBeetle data reset - run dev-windows.ps1 tb-start"
         break
     }
 
     'stack-up' {
-        Invoke-Compose @('--profile', 'stack', 'up', '-d', '--build', 'core', 'idp', 'gateway', 'bff')
+        Invoke-Compose @('--profile', 'stack', 'up', '-d', '--build', 'core', 'idp', 'gateway', 'bff', 'manufacturer-management')
         break
     }
 
@@ -164,7 +198,7 @@ switch ($Command) {
 
     'pki' {
         $bashExe = "${env:ProgramFiles}\Git\bin\bash.exe"
-        if (-not (Test-Path $bashExe)) { throw "Git Bash not found — install Git for Windows (scripts\windows-setup.ps1 does it)." }
+        if (-not (Test-Path $bashExe)) { throw "Git Bash not found - install Git for Windows (scripts\windows-setup.ps1 does it)." }
         & $bashExe -lc "cd '$ROOT' && bash infrastructure/pki/dev-pki.sh"
         Write-Host "[ ok  ] dev PKI regenerated (gitignored)"
         break
@@ -197,32 +231,49 @@ switch ($Command) {
                 $json = Get-Content $rd -Raw | ConvertFrom-Json
                 $json | Add-Member -NotePropertyName 'virtualMachine' -NotePropertyValue @{ memoryInGB = [math]::Ceiling($size.MB / 1024.0); numberCPUs = $size.Cpu } -Force
                 $json | ConvertTo-Json -Depth 10 | Set-Content $rd -Encoding utf8
-                Write-Host "[ ok  ] wrote $($size.MB) MB / $($size.Cpu) vCPU to settings.json — RESTART Rancher Desktop to apply"
+                Write-Host "[ ok  ] wrote $($size.MB) MB / $($size.Cpu) vCPU to settings.json - RESTART Rancher Desktop to apply"
                 Write-Host "         (or use its UI: Preferences > Virtual Machine > Memory (GB) / Number CPUs)"
             } else {
-                Write-Warning "Rancher settings.json not found — use the UI: Preferences > Virtual Machine"
+                Write-Warning "Rancher settings.json not found - use the UI: Preferences > Virtual Machine"
             }
         }
         break
     }
 
     'dev' {
-        # ONE COMMAND: infrastructure + five backend services + SPA, each in its own terminal.
+        # Core migrates the shared DB first; IdP/BFF validate the new schemas during startup.
+        # ONE COMMAND: infrastructure + backend services + SPA, each in its own terminal.
         Write-Host "=== FSP dev up (engine: $CLI) ===" -ForegroundColor Magenta
         & $PSScriptRoot\dev-windows.ps1 infra-up
         & $PSScriptRoot\dev-windows.ps1 tb-start
 
+        # Internal plane credentials (dev default) — required for Gateway and Plugins to talk to Core.
+        # Each service picks up the variables it needs from application.yml.
+        $credEnv = @'
+$env:FSP_INTERNAL_CREDENTIAL = 'dev-internal-credential'
+$env:FSP_INTERNAL_CREDENTIAL_CORE = 'dev-internal-credential'
+$env:FSP_INTERNAL_CREDENTIAL_EMI = 'dev-internal-credential'
+$env:FSP_INTERNAL_CREDENTIAL_PSP = 'dev-internal-credential'
+$env:FSP_INTERNAL_CREDENTIAL_IDP = 'dev-internal-credential'
+$env:FSP_INTERNAL_CREDENTIAL_MANUFACTURER = 'dev-internal-credential'
+$env:FSP_MANUFACTURER_DB_URL = 'jdbc:postgresql://localhost:5432/manufacturer_management'
+$env:FSP_MANUFACTURER_DB_USER = 'manufacturer_app'
+$env:FSP_MANUFACTURER_DB_PASSWORD = 'dev-manufacturer-db'
+'@
+
         $services = @(
-            @{ Name = 'idp';        Dir = Join-Path $ROOT 'backend\idp';         Rel = '..\gradlew.bat bootRun' },
-            @{ Name = 'core';       Dir = Join-Path $ROOT 'backend\core';        Rel = '..\gradlew.bat bootRun' },
-            @{ Name = 'gateway';    Dir = Join-Path $ROOT 'backend\gateway';     Rel = '..\gradlew.bat bootRun' },
-            @{ Name = 'bff';        Dir = Join-Path $ROOT 'backend\bff';         Rel = '..\gradlew.bat bootRun' },
+            @{ Name = 'core';       Dir = Join-Path $ROOT 'backend\core';        Rel = '..\gradlew.bat bootRun'; Port = 8081 },
+            @{ Name = 'idp';        Dir = Join-Path $ROOT 'backend\idp';         Rel = '..\gradlew.bat bootRun'; Port = 8082 },
+            @{ Name = 'manufacturer-management'; Dir = Join-Path $ROOT 'backend\manufacturer-management'; Rel = '..\gradlew.bat bootRun' },
+            @{ Name = 'gateway';    Dir = Join-Path $ROOT 'backend\gateway';     Rel = '..\gradlew.bat bootRun'; Port = 8090 },
+            @{ Name = 'bff';        Dir = Join-Path $ROOT 'backend\bff';         Rel = '..\gradlew.bat bootRun'; Port = 8080 },
             @{ Name = 'plugin-kyc'; Dir = Join-Path $ROOT 'backend\plugins\kyc'; Rel = '..\..\gradlew.bat bootRun' }
         )
         foreach ($s in $services) {
-            $cmd = "Set-Location -Path '$($s.Dir)'; $($s.Rel)"
+            $cmd = "$credEnv`nSet-Location -Path '$($s.Dir)'; $($s.Rel)"
             Start-Process powershell -ArgumentList '-NoExit', '-Command', $cmd -WindowStyle Normal
             Write-Host "[ up  ] $($s.Name) launched in its own terminal"
+            if ($s.Port) { Wait-ForPort -Port $s.Port }
             Start-Sleep -Seconds 2   # stagger boots; keep the stated order
         }
         $feCmd = "Set-Location -Path '$(Join-Path $ROOT 'frontend')'; bun run dev"
@@ -236,21 +287,21 @@ switch ($Command) {
     }
 
     'stop' {
-        # Reverse of 'dev' — gradle daemons, SPA dev server, TB, postgres.
-        # One gradlew for the whole backend (see Makefile: cd backend/<svc> && ../gradlew) —
+        # Reverse of 'dev' - gradle daemons, SPA dev server, TB, postgres.
+        # One gradlew for the whole backend (see Makefile: cd backend/<svc> && ../gradlew) -
         # `gradlew --stop` stops all daemons of this gradle installation.
-        & (Join-Path $ROOT 'backend\gradlew.bat') --stop 2>$null | Out-Null
+        & (Join-Path $ROOT 'backend\gradlew.bat') --stop 2>$null | Out-Null; $null = $LASTEXITCODE
         # SPA: find the vite dev server on :5173 and stop the owning process tree
         $vite = Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($vite) { Stop-Process -Id $vite.OwningProcess -Force -ErrorAction SilentlyContinue; Write-Host "[down] SPA (vite) stopped" }
         # close leftover java processes on FSP ports (daemons already stopped above)
-        foreach ($p in 8081, 8082, 8090, 8080, 8083) {
+        foreach ($p in 8081, 8082, 8090, 8080, 8083, 8088) {
             $conn = Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
             if ($conn) { Stop-Process -Id $conn.OwningProcess -Force -ErrorAction SilentlyContinue }
         }
         & $PSScriptRoot\dev-windows.ps1 tb-stop
         & $PSScriptRoot\dev-windows.ps1 infra-down
-        Write-Host "[ ok  ] everything stopped — scripts\dev-windows.ps1 dev to bring it all back"
+        Write-Host "[ ok  ] everything stopped - scripts\dev-windows.ps1 dev to bring it all back"
         break
     }
 }

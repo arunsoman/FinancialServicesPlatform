@@ -40,6 +40,10 @@ public final class UserDtos {
     public record RoleOption(UUID id, String key, String name, String scope, int permissionCount,
                              boolean assignable) {}
 
+    /** Bounded role-option page for user creation/edit forms. */
+    public record RoleOptionPage(List<RoleOption> items, int page, int size, long totalElements,
+                                 int totalPages, boolean hasNext, String sort, String q) {}
+
     /** checker: may resolve four-eyes approvals (docs/checker-flag.md); null = false. */
     /** No password: the IdP sends an activation to the primary contact (EMAIL | PHONE) once
      *  the USER_CREATE is approved, and the user sets their own password from it. */

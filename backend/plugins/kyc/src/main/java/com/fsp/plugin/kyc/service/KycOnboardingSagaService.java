@@ -95,12 +95,16 @@ public class KycOnboardingSagaService {
         // V2: the org's administrator and checker activate by link/code on their primary contact
         tenantBody.put("admin", contact(req.admin()));
         tenantBody.put("checker", contact(req.checker()));
+        KycDtos.UboRequest primaryUbo = req.ubos().get(0);
+        tenantBody.put("kycCaseId", c.id.toString());
+        tenantBody.put("uboUsername", uboUsername(c.id));
+        tenantBody.put("ubo", uboContact(primaryUbo));
         Map<String, Object> tenant = coreClient.createChildTenant(ownerTenantId, tenantBody, actorAssertion,
             "kyc-onboard-" + c.id);
         UUID coreTenantId = UUID.fromString(String.valueOf(tenant.get("id")));
         c = caseRepository.findById(c.id).orElseThrow();
         c.subjectTenantId = coreTenantId;
-        if (tenant.get("invitedPersonIds") instanceof List<?> invited && invited.size() == 2) {
+        if (tenant.get("invitedPersonIds") instanceof List<?> invited && invited.size() >= 2) {
             c.adminPersonId = UUID.fromString(String.valueOf(invited.get(0)));
             c.subjectCheckerPersonId = UUID.fromString(String.valueOf(invited.get(1)));
             c.activationSentAt = Instant.now();
@@ -109,7 +113,7 @@ public class KycOnboardingSagaService {
         c = caseRepository.save(c);
         caseService.event(c, "TENANT_CREATED", makerName, "Organization created in the platform, pending verification");
         caseService.event(c, "ACTIVATION_SENT", "KYC plugin",
-            "Administrator and checker were sent their activation (link or SMS code) — they sign in after setting a password");
+            "Administrator, checker and first beneficial owner were sent their activation — they sign in after setting a password");
 
         // outcomes are decided by the screening provider from the application — never by the caller
         screening.runIdentity(c.id, ownerTenantId, req.ubos());
@@ -145,6 +149,19 @@ public class KycOnboardingSagaService {
         m.put("phone", c.phone());
         m.put("primaryContact", c.primaryContact());
         return m;
+    }
+
+    private static Map<String, Object> uboContact(KycDtos.UboRequest ubo) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("fullName", ubo.fullName());
+        m.put("email", ubo.email());
+        m.put("phone", ubo.phone());
+        m.put("primaryContact", "EMAIL");
+        return m;
+    }
+
+    static String uboUsername(UUID caseId) {
+        return "ubo." + caseId.toString().replace("-", "");
     }
 
     /** Applicant admin username: slug of the legal name + case number suffix (unique, core-valid). */

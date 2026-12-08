@@ -92,7 +92,7 @@ class UserAdminServiceBornRoleTest {
 
         svc = new UserAdminService(persons, provisioning, roles, rbac, tenants, permissions,
             mock(AuditService.class), mock(OutboxService.class), mock(ApprovalService.class),
-            new ObjectMapper(), props);
+            mock(UserManagementAuditService.class), new ObjectMapper(), props);
     }
 
     private static Role role(UUID id, String key, String name) {

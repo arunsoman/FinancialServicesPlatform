@@ -4,7 +4,7 @@
  * widget port, so the ONE network path (port → BFF → gateway → plugin) is preserved and
  * paging / search / sorting are always the SERVER's (the widget never filters a page).
  */
-import { contactSchema, contactToWire, emptyContact } from '../../kit/contact';
+import { contactSchema, contactToWire, emptyContact, toE164 } from '../../kit/contact';
 import type { ContactValues } from '../../kit/contact';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as z from 'zod';
@@ -71,6 +71,8 @@ export interface CaseSummary {
 export interface UboView {
   id: string;
   fullName: string;
+  phone: string | null;
+  email: string | null;
   dob?: string | null;
   nationality?: string | null;
   idDocType: string;
@@ -377,6 +379,8 @@ const pastDate = (msg: string) =>
 export const uboSchema = z.object({
   id: z.string(),
   fullName: z.string().trim().min(2, 'Enter the owner’s full name').max(120),
+  email: z.string().email('Enter a valid email address').max(254),
+  phone: z.string().refine((v) => toE164(v) !== null, 'Use an international phone number'),
   dob: pastDate('Enter a date of birth'),
   nationality: z.string().min(2, 'Choose a nationality'),
   idDocType: z.string().min(1, 'Choose a document type'),
@@ -527,13 +531,14 @@ export const FIELD_FOR_CODE: Record<string, string> = {
   TIN_INVALID: 'taxId',
   BRANCH_CODE_INVALID: 'bankAccounts.0.branchCode',
   UBO_THRESHOLD: 'ubos',
+  UBO_CONTACT_INVALID: 'ubos',
 };
 
 let seq = 0;
 export const newRowId = () => `new-${Date.now().toString(36)}-${++seq}`;
 
 export const emptyUbo = (): UboValues => ({
-  id: newRowId(), fullName: '', dob: '', nationality: 'NA', idDocType: '', idNumber: '', ownershipPct: '', isPep: false,
+  id: newRowId(), fullName: '', email: '', phone: '', dob: '', nationality: 'NA', idDocType: '', idNumber: '', ownershipPct: '', isPep: false,
 });
 export const emptyBank = (): BankValues => ({
   id: newRowId(), holderName: '', bankName: '', branchCode: '', accountNumber: '', accountType: '',
@@ -561,7 +566,8 @@ export function formFromView(v: CaseView): CaseFormValues {
     operationalAddress: v.operationalAddress ?? '', operationalCity: v.operationalCity ?? '',
     operationalRegion: v.operationalRegion ?? '', operationalPostal: v.operationalPostal ?? '',
     ubos: v.ubos.map((u) => ({
-      id: u.id, fullName: u.fullName, dob: u.dob ?? '', nationality: u.nationality ?? 'NA', idDocType: u.idDocType,
+      id: u.id, fullName: u.fullName, email: u.email ?? '', phone: u.phone ?? '', dob: u.dob ?? '',
+      nationality: u.nationality ?? 'NA', idDocType: u.idDocType,
       idNumber: u.idNumber, ownershipPct: u.ownershipPct, isPep: u.isPep,
     })),
     bankAccounts: v.bankAccounts.map((b) => ({
@@ -601,7 +607,7 @@ export function toWire(v: CaseFormValues) {
     operationalPostal: v.operationalAddressSame ? null : v.operationalPostal.trim() || null,
     ubos: v.ubos.map((u) => ({
       id: u.id.startsWith('new-') ? null : u.id,
-      fullName: u.fullName.trim(), dob: u.dob, nationality: u.nationality, idDocType: u.idDocType,
+      fullName: u.fullName.trim(), email: u.email, phone: u.phone, dob: u.dob, nationality: u.nationality, idDocType: u.idDocType,
       idNumber: keep(u.idNumber), ownershipPct: u.ownershipPct.trim(), isPep: u.isPep,
     })),
     bankAccounts: v.bankAccounts.map((b) => ({

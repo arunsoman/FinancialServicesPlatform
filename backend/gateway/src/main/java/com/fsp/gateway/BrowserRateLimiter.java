@@ -1,5 +1,6 @@
 package com.fsp.gateway;
 
+import com.fsp.shared.KeyLocks;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -8,8 +9,8 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedDeque;
 
 /**
  * Per-client (browser) request rate limiter enforced at the gateway edge.
@@ -29,8 +30,8 @@ import java.util.concurrent.ConcurrentLinkedDeque;
  * In-memory per node (single gateway node in the demo topology); a cluster
  * deployment swaps the map for a shared store (see {@code com.fsp.idp.LoginThrottle}).
  *
- * <p>Thread-safety: per-client {@link ConcurrentLinkedDeque} is lock-safe under
- * burst; no synchronized blocks, no DB/JVM locks across I/O.
+ * <p>Thread-safety: each bucket's check/trim/append uses one fair striped lock;
+ * no external I/O occurs while updating the sliding window.
  */
 @Component
 public class BrowserRateLimiter {
@@ -41,8 +42,9 @@ public class BrowserRateLimiter {
     private final boolean enabled;
     private final int maxRequests;
     private final Duration window;
+    private final KeyLocks locks = new KeyLocks(128);
     /** clientKeyHash (SHA-256 b64 of cookie/IP) → timestamps of recent requests. */
-    private final ConcurrentHashMap<String, ConcurrentLinkedDeque<Instant>> byClient =
+    private final ConcurrentHashMap<String, ArrayDeque<Instant>> byClient =
             new ConcurrentHashMap<>();
 
     public BrowserRateLimiter(Clock clock, GatewayProperties props) {
@@ -68,40 +70,41 @@ public class BrowserRateLimiter {
         }
         Instant now = clock.instant();
         Instant cutoff = now.minus(window);
-        ConcurrentLinkedDeque<Instant> q = byClient.computeIfAbsent(clientKeyHash, k -> new ConcurrentLinkedDeque<>());
-        // Drop entries that fell out of the sliding window.
-        Instant first;
-        while ((first = q.peekFirst()) != null && first.isBefore(cutoff)) {
-            q.pollFirst();
-        }
-        if (q.size() >= maxRequests) {
-            Instant oldest = q.peekFirst();
-            Duration retryAfter = oldest == null
+        return locks.withLock("browser-rate-limit", clientKeyHash, () -> {
+            ArrayDeque<Instant> requests = byClient.computeIfAbsent(clientKeyHash, key -> new ArrayDeque<>());
+            trimExpired(requests, cutoff);
+            if (requests.size() >= maxRequests) {
+                Instant oldest = requests.peekFirst();
+                Duration retryAfter = oldest == null
                     ? Duration.ofMillis(1)
                     : Duration.between(now, oldest.plus(window));
-            if (retryAfter.isNegative() || retryAfter.isZero()) {
-                retryAfter = Duration.ofMillis(1);
+                if (retryAfter.isNegative() || retryAfter.isZero()) retryAfter = Duration.ofMillis(1);
+                Verdict verdict = new Verdict(false, retryAfter);
+                log.warn("gateway_rate_limited clientHashed={} maxRequests={} windowMs={} retryAfterMs={}",
+                    Integer.toHexString(clientKeyHash.hashCode()), maxRequests, window.toMillis(),
+                    verdict.retryAfter().toMillis());
+                return verdict;
             }
-            log.warn("gateway_rate_limited clientHashed={} maxRequests={} windowMs={} retryAfterMs={}",
-                Integer.toHexString(clientKeyHash.hashCode()), maxRequests, window.toMillis(),
-                retryAfter.toMillis());
-            return new Verdict(false, retryAfter);
-        }
-        q.addLast(now);
-        return new Verdict(true, null);
+            requests.addLast(now);
+            return new Verdict(true, null);
+        });
     }
 
     /** Drop idle client buckets so the map cannot grow unboundedly. */
     @Scheduled(fixedDelay = 60_000)
     void prune() {
         Instant cutoff = clock.instant().minus(window);
-        byClient.entrySet().removeIf(entry -> {
-            ConcurrentLinkedDeque<Instant> q = entry.getValue();
-            Instant first;
-            while ((first = q.peekFirst()) != null && first.isBefore(cutoff)) {
-                q.pollFirst();
-            }
-            return q.isEmpty();
-        });
+        for (String clientKey : byClient.keySet()) {
+            locks.withLock("browser-rate-limit", clientKey, () -> {
+                ArrayDeque<Instant> requests = byClient.get(clientKey);
+                if (requests == null) return;
+                trimExpired(requests, cutoff);
+                if (requests.isEmpty()) byClient.remove(clientKey, requests);
+            });
+        }
+    }
+
+    private static void trimExpired(ArrayDeque<Instant> requests, Instant cutoff) {
+        while (!requests.isEmpty() && requests.peekFirst().isBefore(cutoff)) requests.removeFirst();
     }
 }

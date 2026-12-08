@@ -233,13 +233,13 @@ person's profile surfaces the GET/PUT surface.)
 ## 12.7 Data model (schema `fsp_notifications` — V23 · V29)
 
 As of V29 the whole notify subdomain lives in its own PostgreSQL schema,
-**`fsp_notifications`** — data-plane isolation of the module from core's `public` tables
-(the notify module stays in the core process; this is schema isolation, not plugin
-process isolation, AGENTS §4). Rules V29 established (normative):
+**`fsp_notifications`** — data-plane isolation from the core `back_office` and
+`common_operations` schemas (the notify module stays in the core process; this is
+schema isolation, not plugin process isolation, AGENTS §4). Rules V29 established (normative):
 
 1. Every notify DDL change is FULLY QUALIFIED as `fsp_notifications.<table>`.
-2. Cross-schema FKs from notify tables to `persons`/`tenants` (public) are intentional.
-3. The coupling is ONE-WAY: nothing in `public/` may take a dependency on
+2. Cross-schema FKs from notify tables to `persons`/`tenants` (`back_office`) are intentional.
+3. The coupling is ONE-WAY: nothing in core schemas may take a dependency on
    `fsp_notifications` tables; core code touches them only through the JPA entities in
    `com.fsp.core.notify` (`@Table(schema = "fsp_notifications")`).
 
@@ -259,11 +259,11 @@ process isolation, AGENTS §4). Rules V29 established (normative):
   compare-and-swap, so a concurrent retire/refresh fails loudly instead of lost-updating.
 * **`fsp_notifications.notification_channel_prefs`** (V29) — `person_id, channel
   ('EMAIL'|'SMS'), enabled BOOL, dead BOOL, created_at, updated_at`; PK `(person_id,
-  channel)`; cross-schema FK to `public.persons`; self-service writes only
+  channel)`; cross-schema FK to `back_office.persons`; self-service writes only
   (person-plane). `dead` = definitive bounce verdict on the contact; the person
   re-enables (clearing the flag) after fixing their profile contact.
-* **`fsp_notifications.auth_dispatches`** (V30, §12.9) — the AUTH-PLANE dispatch queue:
-  `id, purpose ('PASSWORD_RESET'|'MFA_LOGIN'|'MFA_ENROLMENT'), person_id, channel,
+* **`fsp_notifications.auth_dispatches`** (V30/V36, §12.9) — the AUTH-PLANE dispatch queue:
+  `id, purpose ('ACTIVATION'|'PASSWORD_RESET'|'MFA_LOGIN'|'MFA_ENROLMENT'), person_id, channel,
   subject, text, correlation_id, attempts, via, sent_at, created_at`. Written by the
   IdP (JDBC, inside its mutating transaction + one outbox evidence row); delivered by
   core's `AuthDispatchDispatcher` through the SAME `OutboundChannel` transports as F-12 —
@@ -305,7 +305,7 @@ beans, the same claiming pattern). Ownership split (normative):
 
 | Plane | Owns | Tables |
 |---|---|---|
-| **IdP** (auth logic, secrets) | reset tokens, OTP challenges, enrolment state; secrets ALWAYS hashed (SHA-256), single-use, TTL (15 min reset / 5 min OTP), ≤3 OTP attempts, 60 s issuance cooldown, 204-always reset requests (no enumeration, RFC 9700) | `public.password_resets` · `public.mfa_challenges` · `public.user_mfa` (core-migrated like V6) |
+| **IdP** (auth logic, secrets) | reset tokens, OTP challenges, enrolment state; secrets ALWAYS hashed (SHA-256), single-use, TTL (15 min reset / 5 min OTP), ≤3 OTP attempts, 60 s issuance cooldown, 204-always reset requests (no enumeration, RFC 9700) | `back_office.password_resets` · `back_office.mfa_challenges` · `back_office.user_mfa` (moved by V44) |
 | **Notify core** (transports) | delivery only: sweep `auth_dispatches`, resolve contact from the person profile, send, purge `text` on claim | `fsp_notifications.auth_dispatches` (one-way: IdP writes dispatch rows, never reads them back) |
 
 Flow seams:
@@ -316,16 +316,11 @@ Flow seams:
   `POST /idp/password/reset-confirm {token, newPassword, confirmPassword}` enforces the
   F-8 policy (10–128 chars ≠ current), flips `password_must_change = false`, consumes
   the token (≤5 confirm attempts). One live reset per person (partial unique, V30).
-* **MFA on the token grant** — a person with an enrolled `user_mfa` row gets
-  `401 MFA_REQUIRED` from the native password grant after a correct password (the
-  challenge is dispatched right there; re-requests inside the 60 s cooldown REUSE the
-  live challenge — a wrong-party login cannot pump mail/SMS), and must add `otp` to the
-  grant body. Wrong/expired codes: `400 MFA_CODE_INVALID / MFA_CODE_EXPIRED /
-  MFA_ATTEMPTS_EXHAUSTED`.
-* **Hosted authorize flow** — the MFA step is parked in an OTP-sized ticket
-  (`ParService.MfaTicket`, mirrors the F-8 password-change ticket): a code-entry page
-  renders at the IdP, `POST /idp/mfa/verify` resumes the PAR. Identity is already
-  proven when the ticket is issued; only possession is pending.
+* **Hosted authorize flow** — after the IdP verifies the hosted form, a person with an
+  enrolled `user_mfa` factor receives an OTP challenge. The PAR is parked in an
+  OTP-sized ticket (`ParService.MfaTicket`); a code-entry page renders at the IdP and
+  `POST /idp/mfa/verify` resumes the PAR. Identity is already proven when the ticket
+  is issued; only possession is pending. The OAuth token endpoint has no password grant.
 * **Enrolment (self-service, bearer-authenticated)** — `GET /idp/mfa` (state, never raw
   contacts), `PUT /idp/mfa {channel}` sends a confirmation code TO the chosen channel
   (possession proof), `POST /idp/mfa/confirm {code}` writes `user_mfa`,
@@ -336,6 +331,6 @@ Flow seams:
 Security posture (FAPI/SCA): OTP + token secrets exist only as SHA-256 hashes in the IdP
 plane; the rendered message (with the plaintext code) exists momentarily in the dispatch
 row and in the log-free sweep (`purpose/person/outcome` only — zero token/PII logging,
-AGENTS §2c); everything is single-use with bounded attempts + cooldowns; the SPA/BFF
-wiring for the ROPC `MFA_REQUIRED` step and the `/#/reset` route is ⛏ (the IdP surfaces
-are live; BFF passes problem bodies through unchanged).
+AGENTS §2c); everything is single-use with bounded attempts + cooldowns. Password and
+MFA entry stay on the hosted IdP; the BFF receives only the authorization callback and
+keeps tokens server-side. The `/#/reset` convenience route remains a follow-up.

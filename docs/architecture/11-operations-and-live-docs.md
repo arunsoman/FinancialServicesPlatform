@@ -9,17 +9,18 @@
 
 ```mermaid
 flowchart LR
-    INFRA["make infra-up<br/>postgres"] --> TB["make tb-start<br/>TigerBeetle :3000"]
-    TB --> IDPG["make backend-idp :8082"]
-    IDPG --> CORE["make backend-core :8081<br/>(+ client-demo profile for demo seed)"]
-    CORE --> GWG["make backend-gateway :8090<br/>(after core+idp, or it retries)"]
+    INFRA["make infra-up<br/>postgres + manufacturer DB init"] --> TB["make tb-start<br/>TigerBeetle :3000"]
+    TB --> CORE["make backend-core :8081<br/>migrations first"]
+    CORE --> IDPG["make backend-idp :8082"]
+    IDPG --> MMG["make backend-manufacturer-management :8088"]
+    MMG --> GWG["make backend-gateway :8090"]
     GWG --> BFFG["make backend-bff :8080"]
     BFFG --> PLG["make backend-plugin-kyc :8083"]
     PLG --> S["make frontend-dev :5173"]
     ALT["or: make stack-up (all services dockerized, TB stays host)"]
 ```
 
-Smoke chain: `GET :8080/bff/csrf` → `POST /bff/auth/login` → `GET /api/**`; direct `:8090/v1/**` needs a Bearer from `/idp/token`.
+Smoke chain: `GET :8080/bff/auth/login` → hosted IdP sign-in → `GET /api/**` with the BFF session; the browser never receives an access token.
 
 ---
 
@@ -30,6 +31,7 @@ Smoke chain: `GET :8080/bff/csrf` → `POST /bff/auth/login` → `GET /api/**`; 
 | Unit + property (backend) | Direct debit-credit matching (gross/net/deterministic IDs), recovery of `COMMIT_UNKNOWN`, self-approval rejection, `NamibiaRules`, RBAC scope math |
 | Service tests | State-machine preconditions, four-eyes, idempotency semantics |
 | E2E (Playwright) | PRD acceptance chain: KYC 5-tab onboarding, atomic rollback, four-eyes, posting → FINALIZED, unknown-commit recovery, audit chain with single correlation ID, demo-profile isolation |
+| Database integration | PostgreSQL verifies V44 table placement/rollback row counts and V47 Maker-role backfill; KYC verifies customer ID round-trip and future expiry |
 | Frontend gates | `bun run lint` / `typecheck` / `build`; bundle budget < 200 KB gz (shell) |
 
 ---

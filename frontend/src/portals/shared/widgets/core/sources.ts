@@ -33,7 +33,7 @@ export const SOURCES: DataSources = {
   'kyc.orgs.self':   { '*': { method: 'GET', path: '/api/tenants/{tenantId}' } },
   'users.list':      { '*': { method: 'GET', path: '/api/tenants/{tenantId}/users', query: ['page', 'size', 'q', 'status', 'sort'] } },
   'users.get':       { '*': { method: 'GET', path: '/api/tenants/{tenantId}/users/{personId}' } },
-  'users.roles':     { '*': { method: 'GET', path: '/api/tenants/{tenantId}/user-roles' } },
+  'users.roles':     { '*': { method: 'GET', path: '/api/tenants/{tenantId}/user-roles', query: ['page', 'size', 'q', 'sort'] } },
   'kyc.case.get':    { '*': { method: 'GET', path: '/api/tenants/{tenantId}/kyc' } },
   'kyc.tasks.get':   { '*': { method: 'GET', path: '/api/approvals?tenantId={tenantId}' } },
   'permissions.all': { '*': { method: 'GET', path: '/api/permissions' } },

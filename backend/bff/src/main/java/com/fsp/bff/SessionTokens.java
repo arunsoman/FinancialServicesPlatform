@@ -88,13 +88,13 @@ public class SessionTokens {
             renewed = idp.refresh(refresh, dpopKey);
         } catch (RuntimeException e) {
             // IdP unreachable: the current token may still have a few seconds; never end the session for a blip
-            log.warn("bff_token_refresh_unavailable error={}", e.getClass().getSimpleName());
+            log.warn("bff_session_renewal_unavailable errorType={}", e.getClass().getSimpleName());
             return now < exp ? token : null;
         }
         if (renewed == null) return endAndNull(session, "refresh_refused");
         session.setAttribute(BffSessionController.SESSION_TOKEN, renewed.accessToken());
         session.setAttribute(TOKEN_EXP, now + renewed.expiresIn());
-        log.info("bff_token_refreshed expiresIn={}", renewed.expiresIn());
+        log.info("bff_session_authorization_renewed expiresIn={}", renewed.expiresIn());
         return renewed.accessToken();
     }
 

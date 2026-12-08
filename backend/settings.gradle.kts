@@ -3,6 +3,7 @@ rootProject.name = "fsp-backend"
 include(
     "shared",
     "core",
+    "manufacturer-management",
     "bff",
     "idp",
     "gateway",

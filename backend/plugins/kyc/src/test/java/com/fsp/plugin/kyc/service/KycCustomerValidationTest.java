@@ -5,6 +5,7 @@ import com.fsp.plugin.kyc.api.KycDtos;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -13,13 +14,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class KycCustomerValidationTest {
 
     private static KycDtos.CreateCustomerRequest req(String gender, LocalDate dob, String phone, String email, String primary) {
-        return new KycDtos.CreateCustomerRequest("John", "Doe", gender, dob, phone, email, primary, HOME, true, null);
+        return new KycDtos.CreateCustomerRequest("John", "Doe", gender, dob, phone, email, primary, HOME, true, null,
+            "NATIONAL_ID", "ID-123456", LocalDate.now(ZoneOffset.UTC).plusDays(1));
     }
 
     private static final KycDtos.AddressRequest HOME = new KycDtos.AddressRequest("12 Robert Mugabe Ave", "Windhoek", "KHOMAS", "10001");
 
     private static KycDtos.CreateCustomerRequest withAddress(KycDtos.AddressRequest home, Boolean same, KycDtos.AddressRequest postal) {
-        return new KycDtos.CreateCustomerRequest("John", "Doe", "MALE", LocalDate.of(1990, 1, 1), null, "a@b.co", "EMAIL", home, same, postal);
+        return new KycDtos.CreateCustomerRequest("John", "Doe", "MALE", LocalDate.of(1990, 1, 1), null,
+            "a@b.co", "EMAIL", home, same, postal, "NATIONAL_ID", "ID-123456", LocalDate.now(ZoneOffset.UTC).plusDays(1));
     }
 
     @Test
@@ -66,5 +69,22 @@ class KycCustomerValidationTest {
             .isInstanceOf(ApiProblemException.class)
             .hasMessageContaining("Select a gender")
             .hasMessageContaining("past");
+    }
+
+    @Test
+    void customerIdDetailsValidateWithoutNormalizingAndExpiryMustBeFuture() {
+        var request = new KycDtos.CreateCustomerRequest("John", "Doe", "MALE", LocalDate.of(1990, 1, 1),
+            null, "a@b.co", "EMAIL", HOME, true, null, "NATIONAL_ID", " ID-123456 ",
+            LocalDate.now(ZoneOffset.UTC).plusDays(1));
+        var validated = KycCustomerService.validate(request);
+        assertThat(validated.idType()).isEqualTo("NATIONAL_ID");
+        assertThat(validated.idNumber()).isEqualTo(" ID-123456 ");
+        assertThat(validated.idExpiryDate()).isEqualTo(request.idExpiryDate());
+
+        KycDtos.CreateCustomerRequest expired = new KycDtos.CreateCustomerRequest("John", "Doe", "MALE",
+            LocalDate.of(1990, 1, 1), null, "a@b.co", "EMAIL", HOME, true, null,
+            "NATIONAL_ID", "ID-123456", LocalDate.now(ZoneOffset.UTC));
+        assertThatThrownBy(() -> KycCustomerService.validate(expired))
+            .hasMessageContaining("idExpiryDate");
     }
 }

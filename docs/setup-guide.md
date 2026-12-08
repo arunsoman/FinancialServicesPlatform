@@ -40,15 +40,15 @@ flowchart TB
     CLI["² Container engine<br/>Linux: podman or docker<br/>Windows: Podman Desktop or Rancher Desktop"]
     REPO["³ Repo + first build<br/>gradlew build · bun install"]
     INFRA["⁴ Infrastructure<br/>Postgres :5432 (container)<br/>TigerBeetle :3000"]
-    SVC["⁵ Services in order<br/>idp :8082 → core :8081 → gateway :8090 → bff :8080"]
+    SVC["⁵ Services in order<br/>core :8081 → idp :8082 → Manufacturer Management :8088 → gateway :8090 → bff :8080"]
     UI["⁶ SPA :5173 · login · e2e tests"]
     OPT["(Optional) demo seed · container stack · TLS profile"]
     DEV --> CLI --> REPO --> INFRA --> SVC --> UI --> OPT
 ```
 
-**Runtime contract** (same on every OS): six ports on loopback —
+**Runtime contract** (same on every OS): backend ports on loopback —
 `5432` Postgres · `3000` TigerBeetle · `8082` IdP · `8081` core ·
-`8090` gateway · `8080` BFF · plus the SPA on `5173` and kyc plugin on `8083`.
+`8088` Manufacturer Management · `8090` gateway · `8080` BFF · plus the SPA on `5173` and KYC plugin on `8083`.
 
 ---
 
@@ -155,7 +155,7 @@ engine, WSL2 provider, Kubernetes **off**.
 
 > **8 GB laptop?** The installer auto-sizes the engine VM to the machine's RAM
 > (≤9 GB → 2 GB/2 vCPU, ≤17 → 5 GB/2, above → 6 GB/3), leaving the host room to run
-> the five JVM services natively. On 8 GB: skip `stack-up`, run
+> the six JVM services natively. On 8 GB: skip `stack-up`, run
 > `scripts\dev-windows.ps1 dev` (one call starts everything in its own terminals),
 > cap the Gradle daemon with `org.gradle.jvmargs=-Xmx1g` in `%USERPROFILE%\.gradle\gradle.properties`.
 > Resize anytime: `dev-windows.ps1 tune [-MemoryMB n -Cpus n]`.
@@ -233,18 +233,20 @@ Data lives in:
 
 ## 5. Run the backend services
 
-**Order matters** (gateway boots against the catalog; core+IdP must be up first —
-or gateway retries until they are):
+**Order matters:** Core creates/migrates the Back Office and Common Operations schemas first;
+IdP and Manufacturer Management validate their own schema/data stores next; start Gateway only
+after Core and IdP are healthy, then BFF and the KYC plugin.
 
 ```mermaid
 flowchart LR
-    IDP["1 · IdP :8082"] --> CORE["2 · core :8081"] --> GW["3 · gateway :8090"] --> BFF["4 · BFF :8080"] --> KYC["(5 · kyc :8083)"]
+    CORE["1 · Core migrations :8081"] --> IDP["2 · IdP :8082"] --> MM["3 · Manufacturer Management :8088"] --> GW["4 · gateway :8090"] --> BFF["5 · BFF :8080"] --> KYC["(6 · kyc :8083)"]
 ```
 
 | Service | Linux (`backend/<svc>` dir) | Windows (same dir) |
 |---|---|---|
+| Core (migrations first) | `./gradlew bootRun` | `.\gradlew.bat bootRun` |
 | IdP | `./gradlew bootRun` | `.\gradlew.bat bootRun` |
-| core | `./gradlew bootRun` | `.\gradlew.bat bootRun` |
+| Manufacturer Management | `./gradlew bootRun` | `.\gradlew.bat bootRun` |
 | gateway | `./gradlew bootRun` | `.\gradlew.bat bootRun` |
 | BFF | `./gradlew bootRun` | `.\gradlew.bat bootRun` |
 | kyc plugin | `cd backend/plugins/kyc && ../../gradlew bootRun` | `..\..\gradlew.bat bootRun` |
@@ -259,7 +261,9 @@ credentials** (no shared god-key — red-team hardening): generate one secret pe
 | `FSP_INTERNAL_CREDENTIAL` | core | gateway + recon-worker (as `FSP_INTERNAL_CREDENTIAL_CORE`) |
 | `FSP_INTERNAL_CREDENTIAL_EMI` | emi | core (core→EMI money hop), gateway (`/v1/emi/**`), recon-worker |
 | `FSP_INTERNAL_CREDENTIAL_PSP` | psp | gateway (`/v1/psp/**`), recon-worker |
-| `FSP_INTERNAL_CREDENTIAL_IDP` | idp | gateway (`/idp/policy/**` hop) |
+| `FSP_INTERNAL_CREDENTIAL_IDP` | idp | core (activation/reset), gateway (IdP policy) |
+| `FSP_INTERNAL_CREDENTIAL_MANUFACTURER` | Manufacturer Management | core UBO provisioning dispatcher |
+| `FSP_MANUFACTURER_DB_PASSWORD` | separate `manufacturer_management` database role | Compose init + Manufacturer Management service |
 
 If a service's variable is unset, its internal plane is **fail-closed** (`INTERNAL_PLANE_CLOSED`
 / 401) — never open.
@@ -295,33 +299,36 @@ flowchart TB
 
 `*` = `$FSP_BOOTSTRAP_PASSWORD` if you set the env; `fsp-admin` is the dev-only default baked into the seed placeholder.
 
-**How the passwords work:** seeds hash with pgcrypto `crypt(x, gen_salt('bf',10))`
-— the same bcrypt format Spring Security/IdP verifies, so logins flow through the
-IdP (`POST /bff/auth/login` → gateway → IdP `persons.password_hash` check).
+**How sign-in works:** password seeds are BCrypt hashes verified only at the hosted
+IdP. The browser requests `GET /bff/auth/login`, follows the PAR redirect, and enters
+credentials on the IdP page; the BFF stores tokens server-side and returns only its
+HttpOnly session cookie. The OAuth token endpoint rejects the password grant.
 
-**Persons created via the API** (new admins after activation, applicants, etc.)
-are initialized with `fsp.security.default-person-password` — env
-**`FSP_PERSON_PASSWORD`**, dev default **`fsp-person-2026`** — also verified by the IdP.
+**Invited persons created via API** (including UBO/admin/checker and KYC customers)
+receive a random unusable initial secret stored only as a BCrypt hash; the IdP activation
+flow lets the person set their own password. `FSP_PERSON_PASSWORD` applies only to legacy
+bootstrap paths that explicitly set `mustChangePassword`.
 
 **Infrastructure credentials (containers/env, not portal logins):**
 
 | What | Default | Where set |
 |---|---|---|
-| Postgres user / password | `fsp` / `fsp` (plugin container DB: `fsp_plugin_kyc` / `fsp_plugin_kyc`) | `infrastructure/docker-compose.yml` |
-| Internal hop credentials (per target) | none — must be injected | `FSP_INTERNAL_CREDENTIAL` (core), `FSP_INTERNAL_CREDENTIAL_EMI`, `FSP_INTERNAL_CREDENTIAL_PSP`, `FSP_INTERNAL_CREDENTIAL_IDP`; callers carry the matching per-target secret (table §5). Unset = fail-closed |
+| Postgres user / password | `fsp` / `fsp`; isolated `manufacturer_app` role/database for Manufacturer Management | `infrastructure/docker-compose.yml` + `FSP_MANUFACTURER_DB_PASSWORD` |
+| Internal hop credentials (per target) | none — must be injected | `FSP_INTERNAL_CREDENTIAL` (core), `FSP_INTERNAL_CREDENTIAL_EMI`, `FSP_INTERNAL_CREDENTIAL_PSP`, `FSP_INTERNAL_CREDENTIAL_IDP`, `FSP_INTERNAL_CREDENTIAL_MANUFACTURER`; callers carry the matching per-target secret (table §5). Unset = fail-closed |
 | TLS identity password | `fsp-dev` | env `FSP_TLS_PASSWORD` (`make pki`) |
 | IdP key pin | — | signing key is a mounted file, not a password |
 
 > ⚠️ Every value here is **development-only**. In real environments:
-> set `FSP_BOOTSTRAP_PASSWORD` and `FSP_PERSON_PASSWORD` explicitly, never run the
-> `client-demo` profile, and replace the static internal credential in the FAPI2 slice.
+> set `FSP_BOOTSTRAP_PASSWORD` explicitly; set `FSP_PERSON_PASSWORD` only for legacy
+> bootstrap paths, never run the `client-demo` profile, and replace static internal credentials.
 
 Successful boot lines to watch for:
 
 ```text
-core:    Flyway ... migrations applied (V1..V32)   → Tomcat started on 8081
+core:    Flyway ... migrations applied (V1..V47)   → Tomcat started on 8081
 emi:     emi descriptor live (catalog digest ...)   → Tomcat started on 8086
 idp:     idp JWKS available ...                    → Tomcat started on 8082
+manufacturer-management: Flyway V1 applied         → Tomcat started on 8088
 gateway: catalog fetched (N operations)            → started on 8090  (boot FAILS if core unreachable — retry loop)
 bff:     Tomcat started on 8080
 ```
@@ -332,7 +339,7 @@ bff:     Tomcat started on 8080
 
 Linux/macOS: `cd frontend && bun install && bun run dev` → `http://localhost:5173`.
 Windows: just run **`scripts\dev-windows.ps1 dev`** — one call brings up postgres,
-TigerBeetle, all five services and the SPA in separate terminal windows
+TigerBeetle, backend services (including Manufacturer Management) and the SPA in separate terminal windows
 (`stop` reverses, `tune` resizes the engine VM, `status` shows every port).
 
 Beyond the portals there is a **widget workbench** for building portal screen panels
@@ -358,7 +365,8 @@ fixes):
 L1  engine:            podman machine list | docker ps          → running
 L2  postgres:          5432 open, compose ps → healthy
 L3  tigerbeetle:       3000 open; log clean (container logs / server.log)
-L4  core:              boot shows Flyway V32 applied; :8081 open
+L4  core:              boot shows Flyway V1..V47 applied; :8081 open; Back Office/Common Operations exist
+L4a manufacturer:      GET :8088/actuator/health → UP; database `manufacturer_management` is isolated
 L4b emi:                GET :8086/internal/ops/catalog → descriptor JSON (13 ops)
 L4c psp:                GET :8085/internal/ops/catalog → descriptor JSON (13 ops);
                         demo money lane: run psp with `--spring.profiles.active=demo-psp`
@@ -366,21 +374,17 @@ L4c psp:                GET :8085/internal/ops/catalog → descriptor JSON (13 o
                         `--psp-demo-sweep` sweeps a closed cycle — verify log line
                         `psp_sweep_clearing_zero … zeroed_invariant=OK`)
 L5  idp:               GET http://127.0.0.1:8082/idp/jwks → key set JSON
-L6  gateway:           GET http://127.0.0.1:8090/v1/** with token → NOT 404 ROUTE_NOT_IN_CATALOG
-L7  bff chain:         GET :8080/bff/csrf → POST :8080/bff/auth/login (platform-admin/fsp-admin)
+L6  gateway:           valid server-side FAPI DPoP request reaches a catalog route; unknown routes return 404
+L7  bff chain:         GET :8080/bff/auth/login → complete hosted IdP sign-in in browser
                        → GET :8080/api/me/permissions → permission keys (RBAC!)
 L8  spa:               http://localhost:5173 loads, overview screen shows tenant + permission count
 L9  money path (E2E):  bunx --bun playwright test  (or one manual JE: create → approve → FINALIZED)
 ```
 
-Manual L6–L7 in one line each (bash):
+Start the browser login manually; credentials are entered only on the hosted IdP page. This curl check only confirms that BFF returns the redirect:
 
 ```bash
-curl -s http://127.0.0.1:8080/bff/csrf -c /tmp/c.txt
-curl -s -b /tmp/c.txt -H 'Origin: http://localhost:5173' \
-     -H 'Content-Type: application/json' --data '{"username":"platform-admin","password":"fsp-admin"}' \
-     http://127.0.0.1:8080/bff/auth/login
-curl -s -b /tmp/c.txt http://127.0.0.1:8080/api/me/permissions
+curl -i http://127.0.0.1:8080/bff/auth/login
 ```
 
 ---
@@ -390,7 +394,7 @@ curl -s -b /tmp/c.txt http://127.0.0.1:8080/api/me/permissions
 | Mode | How | What it does |
 |---|---|---|
 | **Demo seed** | run core with `--spring.profiles.active=client-demo` (or Makefile variant) | adds `db/seed/demo`: `psp-admin`, `psp-ops`, `merchant-admin`, `merchant-checker` / `demo1234` + demo tenants. **Never in staging/prod.** |
-| **All-in-one container stack** | `make stack-up` (Linux) / `scripts\dev-windows.ps1 stack-up` | builds core/idp/gateway/bff images and runs the whole backend in containers; TB still host/container, same as §2c |
+| **All-in-one container stack** | `make stack-up` (Linux) / `scripts\dev-windows.ps1 stack-up` | builds core/idp/Manufacturer Management/gateway/bff images and runs the backend in containers; TB still host/container, same as §2c |
 | **TLS profile** | `make pki` once, then run core+bff with `--spring.profiles.active=tls` | HTTPS on core :8443 / bff :8444, BFF→core workload mTLS via the dev PKI |
 | **Debug logs** | any service with `--spring.profiles.active=debug` | multi-line logs + Hibernate SQL |
 | **Reset a slice** | `make tb-reset` / `scripts\dev-windows.ps1 tb-reset` | wiped ledger only |

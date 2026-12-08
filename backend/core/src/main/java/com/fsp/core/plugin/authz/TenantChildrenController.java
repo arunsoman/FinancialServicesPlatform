@@ -3,6 +3,7 @@ package com.fsp.core.plugin.authz;
 import com.fsp.core.common.Actor;
 import com.fsp.core.common.ApiException;
 import com.fsp.core.common.FspOperation;
+import com.fsp.core.manufacturer.ManufacturerUboProvisioningDispatcher;
 import com.fsp.core.tenant.Tenant;
 import com.fsp.core.tenant.TenantRepository;
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,12 +30,15 @@ public class TenantChildrenController {
     private final TenantChildrenService service;
     private final com.fsp.core.rbac.PermissionService permissions;
     private final com.fsp.core.identity.IdpInternalClient idp;
+    private final ManufacturerUboProvisioningDispatcher manufacturerUboProvisioning;
 
     public TenantChildrenController(TenantChildrenService service, com.fsp.core.rbac.PermissionService permissions,
-                                    com.fsp.core.identity.IdpInternalClient idp) {
+                                    com.fsp.core.identity.IdpInternalClient idp,
+                                    ManufacturerUboProvisioningDispatcher manufacturerUboProvisioning) {
         this.service = service;
         this.permissions = permissions;
         this.idp = idp;
+        this.manufacturerUboProvisioning = manufacturerUboProvisioning;
     }
 
     @FspOperation(id = "tenant.child.create", component = "tenant", permission = "org.create",
@@ -65,13 +69,24 @@ public class TenantChildrenController {
             throw ApiException.badRequest("TENANT_FIELDS", "adminUsername is required");
         }
 
+        TenantChildrenService.Invitee ubo = invitee(body.get("ubo"));
+        UUID kycCaseId = parseCaseId(body.get("kycCaseId"), ubo != null);
+        String uboUsername = asString(body.get("uboUsername"));
         var created = service.createChild(parentId, legalName, subType, adminUsername, adminFullName,
-            invitee(body.get("admin")), invitee(body.get("checker")), actor);
+            invitee(body.get("admin")), invitee(body.get("checker")), ubo, uboUsername, kycCaseId, actor);
+        if (created.uboProvisioningId() != null) {
+            try {
+                manufacturerUboProvisioning.dispatchNow(created.uboProvisioningId());
+            } catch (RuntimeException e) {
+                log.warn("manufacturer_ubo_dispatch_deferred tenantId={} personId={} reason={}",
+                    created.tenant().id, created.uboPersonId(), e.getClass().getSimpleName());
+            }
+        }
         // V36: the tx committed — now (never inside it) ask the IdP to send each activation.
         // A delivery failure does not undo the org: the maker re-sends from the case.
         for (UUID personId : created.invitedPersonIds()) {
             try {
-                idp.triggerActivation(personId);
+                idp.triggerActivation(personId, actor);
             } catch (RuntimeException e) {
                 log.warn("tenant_child_activation_send_failed tenantId={} personId={} reason={}",
                     created.tenant().id, personId, e.getClass().getSimpleName());
@@ -88,7 +103,17 @@ public class TenantChildrenController {
         out.put("verificationStatus", t.verificationStatus);
         // V36: [admin, checker] — the plugin re-sends their activation by these ids
         out.put("invitedPersonIds", created.invitedPersonIds());
+        out.put("uboPersonId", created.uboPersonId());
         return out;
+    }
+
+    private static UUID parseCaseId(Object raw, boolean required) {
+        if (raw == null && !required) return null;
+        try {
+            return UUID.fromString(String.valueOf(raw));
+        } catch (IllegalArgumentException e) {
+            throw ApiException.badRequest("UBO_CASE_ID_INVALID", "kycCaseId must be a UUID");
+        }
     }
 
     @SuppressWarnings("unchecked")

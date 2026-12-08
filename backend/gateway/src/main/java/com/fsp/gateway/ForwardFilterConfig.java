@@ -117,8 +117,8 @@ public class ForwardFilterConfig {
                 }
                 handle(request, response);
             } catch (Exception e) {
-                log.error("gateway_forward_failure method={} path={} detail={}",
-                    request.getMethod(), request.getRequestURI(), e.getMessage(), e);
+                log.error("gateway_forward_failure method={} errorType={}",
+                    request.getMethod(), e.getClass().getSimpleName());
                 problem(response, 502, "UPSTREAM_UNAVAILABLE", "Origin service unavailable");
             } finally {
                 MDC.clear();
@@ -263,11 +263,36 @@ public class ForwardFilterConfig {
                         upstream.set("DPoP", dpopHeader);
                     }
                 } else if (path.startsWith("/idp/policy")) {
-                    upstream.set("X-FSP-Internal-Credential", props.getIdpInternalCredential());
-                    String bearerUser = bearerUserId(authorization);
-                    if (bearerUser != null) {
-                        upstream.set("X-FSP-User-Id", bearerUser);
+                    if (!validateDPoPProof(dpopHeader, authorization, request, response)) {
+                        return;
                     }
+                    JwtService.Claims claims = authenticate(authorization, response);
+                    if (claims == null) return;
+                    if (claims.userId() == null || claims.userId().startsWith("client:")) {
+                        problem(response, 403, "ACTOR_TYPE_REJECTED", "IdP policy operations are person-only");
+                        return;
+                    }
+                    UUID policyTenantId = idpPolicyTenantId(path);
+                    if (policyTenantId == null) {
+                        problem(response, 404, "POLICY_TENANT_REQUIRED", "IdP policy route requires a tenant id");
+                        return;
+                    }
+                    if (!policyTenantId.toString().equals(claims.tenantId())) {
+                        problem(response, 403, "TENANT_SCOPE_DENIED", "IdP policy is only visible to its tenant");
+                        return;
+                    }
+                    String trace = request.getHeader("X-Correlation-Id");
+                    if (trace == null || trace.isBlank()) trace = UUID.randomUUID().toString();
+                    CatalogRouteTable.ServiceOp policyOperation = new CatalogRouteTable.ServiceOp(
+                        "idp", props.getIdpBaseUrl(), method, path, null,
+                        "idp.policy." + method.toLowerCase(java.util.Locale.ROOT), "user.manage");
+                    if (!decideService(policyOperation, claims, trace, response, path)) return;
+                    upstream.set("X-FSP-Internal-Credential", props.getIdpInternalCredential());
+                    upstream.set("X-FSP-User-Id", claims.userId());
+                    upstream.set("X-FSP-Tenant-Id", claims.tenantId());
+                    upstream.set("X-FSP-Username", claims.username());
+                    upstream.set("X-FSP-Client-Id", claims.clientId());
+                    upstream.set("X-Correlation-Id", trace);
                 }
                 log.info("gateway_forward method={} path={} surface=idp", method, path);
             }
@@ -362,7 +387,7 @@ public class ForwardFilterConfig {
             }
 
             if (!jktFromToken.equals(dpopJkt)) {
-                log.warn("gateway_dpop_jkt_mismatch token_jkt={} dpop_jkt={}", jktFromToken, dpopJkt);
+                log.warn("gateway_dpop_jkt_mismatch");
                 problem(response, 401, "INVALID_DPOP_PROOF", "DPoP proof JWK thumbprint does not match access token cnf.jkt");
                 return false;
             }
@@ -408,7 +433,7 @@ public class ForwardFilterConfig {
                 String htu = payload.path("htu").asText();
                 String expectedHtu = request.getRequestURL().toString();
                 if (!expectedHtu.equals(htu)) {
-                    log.warn("gateway_dpop_htu_mismatch expected={} actual={}", expectedHtu, htu);
+                    log.warn("gateway_dpop_htu_mismatch");
                     problem(response, 401, "INVALID_DPOP_PROOF", "DPoP proof htu mismatch");
                     return null;
                 }
@@ -428,7 +453,7 @@ public class ForwardFilterConfig {
                 }
                 Long existing = dpopReplayCache.putIfAbsent(jti, System.currentTimeMillis());
                 if (existing != null) {
-                    log.warn("gateway_dpop_replay_detected jti={}", jti);
+                    log.warn("gateway_dpop_replay_detected");
                     problem(response, 401, "INVALID_DPOP_PROOF", "DPoP proof replay detected");
                     return null;
                 }
@@ -467,8 +492,8 @@ public class ForwardFilterConfig {
 
                 return jkt;
             } catch (Exception e) {
-                log.warn("gateway_dpop_validation_error", e);
-                problem(response, 401, "INVALID_DPOP_PROOF", "DPoP proof validation failed: " + e.getMessage());
+                log.warn("gateway_dpop_validation_error errorType={}", e.getClass().getSimpleName());
+                problem(response, 401, "INVALID_DPOP_PROOF", "DPoP proof validation failed");
                 return null;
             }
         }
@@ -703,6 +728,16 @@ public class ForwardFilterConfig {
             var claims = jwks.verifier(props.getIssuer()).verify(
                 authorization.substring(7).trim(), jwks.jwks(), props.getIssuer(), props.getAudience());
             return claims == null ? null : claims.userId();
+        }
+
+        private UUID idpPolicyTenantId(String path) {
+            String prefix = "/idp/policy/";
+            if (!path.startsWith(prefix) || path.substring(prefix.length()).contains("/")) return null;
+            try {
+                return UUID.fromString(path.substring(prefix.length()));
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
         }
 
         /**

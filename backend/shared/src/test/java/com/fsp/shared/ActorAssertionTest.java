@@ -11,6 +11,14 @@ import java.security.interfaces.ECPrivateKey;
 import java.security.interfaces.ECPublicKey;
 import java.util.Base64;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -132,6 +140,42 @@ class ActorAssertionTest {
         for (int i = 0; i < 3; i++) p.verifier().verify(a, "plugin:kyc", null, null);
         assertThatThrownBy(() -> p.verifier().verify(a, "plugin:kyc", null, null))
             .extracting(e -> ((ActorAssertion.Rejected) e).code()).isEqualTo("ASSERTION_OVER_BUDGET");
+    }
+
+    @Test
+    void aSingleUseAssertionCannotBeConsumedTwiceConcurrently() throws Exception {
+        Pair p = pair(1);
+        String assertion = p.issuer().mint(subject(), "plugin:kyc", "POST", "/v1/plugins/kyc/cases");
+        int callers = 16;
+        CountDownLatch ready = new CountDownLatch(callers);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger accepted = new AtomicInteger();
+        AtomicInteger rejected = new AtomicInteger();
+        ExecutorService executor = Executors.newFixedThreadPool(callers);
+        List<Future<?>> verifications = new ArrayList<>();
+        try {
+            for (int i = 0; i < callers; i++) {
+                verifications.add(executor.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    try {
+                        p.verifier().verify(assertion, "plugin:kyc", "POST", "/v1/plugins/kyc/cases");
+                        accepted.incrementAndGet();
+                    } catch (ActorAssertion.Rejected e) {
+                        assertThat(e.code()).isEqualTo("ASSERTION_REPLAY");
+                        rejected.incrementAndGet();
+                    }
+                    return null;
+                }));
+            }
+            assertThat(ready.await(2, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            for (Future<?> verification : verifications) verification.get(5, TimeUnit.SECONDS);
+            assertThat(accepted).hasValue(1);
+            assertThat(rejected).hasValue(callers - 1);
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     @Test

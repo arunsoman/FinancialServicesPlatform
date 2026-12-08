@@ -35,7 +35,7 @@ import java.util.function.Supplier;
  *
  * Thread-safety (platform §2.8): registries are {@code ConcurrentHashMap}s of
  * resilience4j's thread-safe objects; the throttle deadline is a CAS-updated volatile
- * field. No {@code synchronized}, no JVM/DB locks across I/O.
+ * field. No monitor primitives or JVM/DB locks are held across provider I/O.
  */
 public final class RailGuard {
 

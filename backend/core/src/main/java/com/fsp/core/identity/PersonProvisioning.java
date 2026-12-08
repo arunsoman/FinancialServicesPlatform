@@ -64,8 +64,8 @@ public class PersonProvisioning {
         p.status = "ACTIVE";
         p.isApplicant = applicant;
         Person saved = personRepository.save(p);
-        log.info("person_created personId={} tenant={} username={} applicant={} mustChangePassword={}",
-            saved.id, tenantId, username, applicant, mustChangePassword);
+        log.info("person_created personId={} tenant={} applicant={} mustChangePassword={}",
+            saved.id, tenantId, applicant, mustChangePassword);
         return saved;
     }
 

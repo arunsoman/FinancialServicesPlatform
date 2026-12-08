@@ -96,7 +96,8 @@ class UserAdminServiceNullContactTest {
         lenient().when(persons.saveAndFlush(any(Person.class))).thenAnswer(inv -> inv.getArgument(0));
 
         svc = new UserAdminService(persons, provisioning, roles, rbac, tenants, permissions,
-            mock(AuditService.class), mock(OutboxService.class), approvals, mapper, new FspProperties());
+            mock(AuditService.class), mock(OutboxService.class), approvals,
+            mock(UserManagementAuditService.class), mapper, new FspProperties());
     }
 
     @Test

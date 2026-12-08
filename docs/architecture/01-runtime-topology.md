@@ -10,9 +10,10 @@
 |---------|-----------:|------------|-----------|-------|
 | SPA (Vite dev) | 5173 | no | `frontend/` | proxies `/bff` & `/api` → 8080 |
 | BFF | 8080 | stack profile | `backend/bff` | session cookie, CSRF, DPoP proof gen |
-| core | 8081 | stack profile | `backend/core` | Flyway V1–V31, TB client |
+| core | 8081 | stack profile | `backend/core` | Flyway V1–V47; owns Back Office and Common Operations schemas |
 | IdP | 8082 | stack profile | `backend/idp` | RS256 `idp-signing.pem` mounted, never baked |
 | gateway | 8090 | stack profile | `backend/gateway` | catalog-watched routing (60 s refresh) |
+| Manufacturer Management | 8088 | stack profile | `backend/manufacturer-management` | private internal API; dedicated `manufacturer_management` database and Flyway history |
 | plugin-kyc | 8083 | stack profile | `backend/plugins/kyc` | own DB/schema, machine credentials |
 | plugin-inventory | 8084 | stack profile | `backend/plugins/inventory` | own DB/schema, machine credentials |
 | **psp-service** | 8085 | **Stage 0 LANDED** (chapter 13, behavior through Stage 5) | `backend/psp` | rails/connectors, clearing positions, merchant payable — own DB, own Flyway (V1), own TB book (:805) |
@@ -34,12 +35,15 @@ flowchart LR
     subgraph Private["private network — never exposed"]
         COREE["core :8081"]
         IDPE["IdP :8082"]
+        MME["Manufacturer Management :8088"]
         KYS["kyc :8083"]
         PGE[(Postgres)]
+        MMDB[(manufacturer_management DB)]
         TBE[(TigerBeetle)]
     end
     BFFE --> GWE --> COREE & IDPE & KYS
     COREE & KYS --> PGE
+    COREE -->|authenticated internal hop| MME --> MMDB
     COREE --> TBE
 ```
 
@@ -53,7 +57,7 @@ flowchart LR
 
 ## 4. Request Lifecycle
 
-### 4.1 Login Flow (Password Grant Bootstrap Seam)
+### 4.1 FAPI 2.0 Login Flow (PAR + PKCE + hosted IdP)
 
 ```mermaid
 sequenceDiagram
@@ -63,17 +67,24 @@ sequenceDiagram
     participant G as Gateway :8090
     participant I as IdP :8082
 
-    B->>F: GET /bff/csrf
-    F-->>B: XSRF-TOKEN cookie
-    B->>F: POST /bff/auth/login {username, password}
-    F->>G: POST /idp/token (password grant)
-    G->>I: verify bcrypt(persons.password_hash)
-    I-->>G: RS256 JWT (sub, tid, uname, clid, roles) [+ cnf.jkt when DPoP]
-    G-->>F: token
-    F-->>B: session cookie (HttpOnly, SameSite=Lax) — token stays server-side
+    B->>F: GET /bff/auth/login
+    F->>G: POST /idp/par (PKCE S256, state, DPoP key, private_key_jwt)
+    G->>I: validated PAR request
+    I-->>F: opaque request_uri
+    F-->>B: 302 /idp/authorize?client_id&request_uri
+    B->>I: full-page redirect to hosted sign-in
+    B->>I: POST hosted credentials form (IdP origin only)
+    I->>I: verify password hash + MFA/activation gates
+    I-->>B: 302 callback?code&state&iss
+    B->>F: GET /bff/auth/callback?code&state&iss
+    F->>F: validate state + issuer
+    F->>G: POST /idp/token (authorization_code + PKCE + DPoP + private_key_jwt)
+    G->>I: authorization code exchange
+    I-->>F: sender-constrained token (server-side only)
+    F-->>B: HttpOnly SameSite=Lax session cookie
 ```
 
-The person plane uses the password grant **only** as the Phase-0 bootstrap; the FAPI 2.0 slice replaces it with PAR + PKCE (`private_key_jwt` client auth and DPoP are already wired in `shared`/BFF).
+The OAuth token endpoint rejects the `password` grant. The browser never posts credentials to the BFF and never receives an access token; passwords are entered only on the hosted IdP origin.
 
 ### 4.2 Browser Read (`GET /api/...`)
 
@@ -144,7 +155,28 @@ sequenceDiagram
 
 The actor assertion is a 60-second ES256 JWS signed by the *gateway* (the token never reaches the plugin), bound to `aud=plugin:<code>`, `htm`/`htu`, with a single-use `jti` budget.
 
-### 4.5 Omnichannel Request Ingress (Web, Mobile App, USSD, SMS, POS)
+### 4.5 Organization onboarding → Manufacturer Management
+
+```mermaid
+sequenceDiagram
+    participant K as KYC plugin :8083
+    participant G as Gateway :8090
+    participant C as Core :8081
+    participant M as Manufacturer Management :8088
+    participant I as IdP :8082
+    K->>G: create child tenant + first-listed UBO contact + deterministic idempotency key
+    G->>C: trusted DELEGATED actor
+    C->>C: transaction: tenant + TENANT_ADMIN UBO person + user audit + provisioning outbox
+    C-->>K: created tenant and invited identities
+    C->>M: authenticated idempotent PUT with exact UBO email/phone (outside DB tx)
+    M->>M: store profile in dedicated manufacturer_management DB
+    C->>I: request hosted activation after commit
+    I->>I: issue one-time activation link to UBO email; no password PDF
+```
+
+Core retries UBO profile delivery from its durable outbox up to three times; it never holds a database transaction across the HTTP hop. The UBO activation uses the existing IdP auth-dispatch queue, whose terminal retry record is retained if delivery is exhausted.
+
+### 4.6 Omnichannel Request Ingress (Web, Mobile App, USSD, SMS, POS)
 
 ```mermaid
 flowchart TD

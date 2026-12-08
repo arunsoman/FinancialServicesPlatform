@@ -96,6 +96,16 @@ class IdpAuthServiceTest {
     }
 
     @Test
+    void knownFailedLoginWritesActorAndTargetAuditWithoutCredentials() {
+        PPerson p = person("owner@example.test", "+264811234567");
+
+        auth.recordFailedLogin(p.id, p.tenantId);
+
+        verify(jdbc).update(startsWith("INSERT INTO audit_log"), eq(p.id), eq(p.tenantId), eq("LOGIN_FAILED"),
+            eq(p.id.toString()), anyString(), anyString(), eq(IdpAudit.CLIENT), any());
+    }
+
+    @Test
     void resetConfirmConsumesTokenAndFlipsMustChange() {
         PPerson p = person("ops@tenant.example", null);
         PasswordReset row = new PasswordReset();

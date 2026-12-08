@@ -79,6 +79,9 @@ export interface CustomerDetail {
   contactVerified: boolean;
   contactVerifiedAt: string | null;
   activationSentAt: string | null;
+  idType: string | null;
+  idNumber: string | null;
+  idExpiryDate: string | null;
 }
 
 export type CustomerCaseView = CaseView & { caseKind?: string; customer?: CustomerDetail | null };
@@ -136,6 +139,9 @@ export interface CustomerFormValues {
   lastName: string;
   gender: string;
   dateOfBirth: string;
+  idType: string;
+  idNumber: string;
+  idExpiryDate: string;
   phone: string;
   email: string;
   primaryContact: PrimaryContact;
@@ -147,7 +153,8 @@ export interface CustomerFormValues {
 }
 
 export const emptyCustomer = (): CustomerFormValues => ({
-  firstName: '', lastName: '', gender: '', dateOfBirth: '', phone: '', email: '', primaryContact: 'EMAIL',
+  firstName: '', lastName: '', gender: '', dateOfBirth: '', idType: '', idNumber: '', idExpiryDate: '',
+  phone: '', email: '', primaryContact: 'EMAIL',
   residentialAddress: emptyAddress(), postalSameAsResidential: true, postalAddress: emptyAddress(),
 });
 
@@ -169,6 +176,16 @@ export const customerSchema = z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the date of birth')
       .refine((v) => new Date(v) < new Date(), 'Date of birth must be in the past'),
+    idType: z.string().min(1, 'Choose an ID type'),
+    idNumber: z.string().max(100, 'ID number is too long')
+      .refine((v) => v.trim().length > 0, 'Enter the ID number'),
+    idExpiryDate: z.string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the ID expiry date')
+      .refine((v) => {
+        const date = new Date(`${v}T00:00:00Z`);
+        return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === v;
+      }, 'Enter a valid ID expiry date')
+      .refine((v) => v > new Date().toISOString().slice(0, 10), 'ID expiry date must be in the future'),
     phone: z.string(),
     email: z.string(),
     primaryContact: z.enum(['EMAIL', 'PHONE']),
@@ -202,6 +219,9 @@ export function customerToWire(v: CustomerFormValues) {
     lastName: v.lastName.trim(),
     gender: v.gender,
     dateOfBirth: v.dateOfBirth,
+    idType: v.idType,
+    idNumber: v.idNumber,
+    idExpiryDate: v.idExpiryDate,
     phone: phone ? toE164(phone) ?? phone : null,
     email: v.email.trim().toLowerCase() || null,
     primaryContact: v.primaryContact,
@@ -221,6 +241,9 @@ export const FIELD_FOR_CODE: Record<string, keyof CustomerFormValues> = {
   CUSTOMER_PHONE_TAKEN: 'phone',
   EMAIL_INVALID: 'email',
   PHONE_INVALID: 'phone',
+  CUSTOMER_ID_TYPE: 'idType',
+  CUSTOMER_ID_NUMBER: 'idNumber',
+  CUSTOMER_ID_EXPIRY: 'idExpiryDate',
 };
 
 /* ----------------------------------------------------------------- writes */

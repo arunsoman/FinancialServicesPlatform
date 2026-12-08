@@ -35,7 +35,8 @@ class MigrationHistoryRepairTest {
 
     private static List<Path> versionedFiles() throws IOException {
         try (Stream<Path> files = Files.walk(MIGRATIONS)) {
-            return files.filter(p -> VERSIONED.matcher(p.getFileName().toString()).matches()).toList();
+            return files.filter(p -> !p.startsWith(MIGRATIONS.resolve("rollback")))
+                .filter(p -> VERSIONED.matcher(p.getFileName().toString()).matches()).toList();
         }
     }
 

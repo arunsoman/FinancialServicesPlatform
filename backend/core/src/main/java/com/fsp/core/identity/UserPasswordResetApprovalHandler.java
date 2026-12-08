@@ -41,7 +41,7 @@ public class UserPasswordResetApprovalHandler implements ApprovalHandler {
     @Override
     public void apply(ApprovalRequest approval, boolean approved, Actor checker, String reason) {
         if (!approved) {
-            log.info("user_password_reset_rejected approvalId={} target={} checker={}", approval.id,
+            log.info("user_reset_rejected approvalId={} target={} checker={}", approval.id,
                 approval.targetResourceId, checker.personId());
             return;
         }
@@ -49,7 +49,7 @@ public class UserPasswordResetApprovalHandler implements ApprovalHandler {
             throw new IllegalStateException("USER_PASSWORD_RESET approval missing target");
         }
         // IdP dispatches the reset link; core never sees or touches the new password.
-        idp.triggerPasswordReset(approval.targetResourceId);
-        log.info("user_password_reset_applied personId={} checker={}", approval.targetResourceId, checker.personId());
+        idp.triggerPasswordReset(approval.targetResourceId, checker);
+        log.info("user_reset_applied personId={} checker={}", approval.targetResourceId, checker.personId());
     }
 }

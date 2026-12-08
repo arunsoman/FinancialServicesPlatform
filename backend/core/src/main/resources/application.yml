@@ -3,10 +3,12 @@ spring:
   application:
     name: fsp-core
   datasource:
-    url: jdbc:postgresql://localhost:5432/fsp
-    username: fsp
-    password: fsp
+    url: ${FSP_DB_URL:jdbc:postgresql://localhost:5432/fsp}
+    username: ${FSP_DB_USER:fsp}
+    password: ${FSP_DB_PASSWORD:fsp}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      connection-init-sql: SET search_path TO back_office, common_operations, public
   jpa:
     hibernate:
       ddl-auto: validate
@@ -18,6 +20,11 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration,classpath:db/seed/system
+    default-schema: public
+    schemas: public
+    url: ${FSP_FLYWAY_DB_URL:${FSP_DB_URL:jdbc:postgresql://localhost:5432/fsp}}
+    user: ${FSP_FLYWAY_DB_USER:${FSP_DB_USER:fsp}}
+    password: ${FSP_FLYWAY_DB_PASSWORD:${FSP_DB_PASSWORD:fsp}}
     # Consolidated-away migrations stay in the install history (dev DBs) — missing files are intentional.
     ignore-migration-patterns: "*:missing"
     placeholders:
@@ -31,6 +38,7 @@ fsp:
     internal-credential: ${FSP_INTERNAL_CREDENTIAL:}
     # Outbound hop core→EMI carries EMI's secret (per-target credentials, red-team P0 fix)
     emi-internal-credential: ${FSP_INTERNAL_CREDENTIAL_EMI:}
+    manufacturer-internal-credential: ${FSP_INTERNAL_CREDENTIAL_MANUFACTURER:}
     default-person-password: ${FSP_PERSON_PASSWORD:fsp-person-2026}
   tigerbeetle:
     cluster-id: 0
@@ -39,6 +47,10 @@ fsp:
     # Core → IdP internal hop for admin-initiated password reset (credential-gated).
     base-url: ${FSP_IDP_URL:http://localhost:8082}
     internal-credential: ${FSP_INTERNAL_CREDENTIAL_IDP:}
+  manufacturer-management:
+    base-url: ${FSP_MANUFACTURER_MANAGEMENT_URL:http://localhost:8088}
+    dispatch-delay: ${FSP_MANUFACTURER_DISPATCH_DELAY:2000}
+    dispatch-initial-delay: ${FSP_MANUFACTURER_DISPATCH_INITIAL_DELAY:2000}
 
   act-as:
     # plans/act-as-tenant-plan.md: "sudo into a tenant" — person-anchored, permission-gated

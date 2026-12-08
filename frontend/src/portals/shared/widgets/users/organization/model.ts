@@ -3,7 +3,7 @@
  * Server state rides TanStack Query (ui-std §7) on top of the widget port, so the
  * ONE network path (port → BFF → gateway → core) is preserved.
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { ApiError } from '../../../web-core/api';
 import type { WidgetDataPortLike } from '../../core/manifest';
@@ -79,6 +79,17 @@ export interface RoleOption {
   assignable: boolean;
 }
 
+export interface RoleOptionPage {
+  items: RoleOption[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  hasNext: boolean;
+  sort: string;
+  q: string | null;
+}
+
 /* ------------------------------------------------------------ validation */
 /** Mirrors UserAdminService's server rules so most mistakes are caught on blur. */
 export const userFormSchema = z.object({
@@ -105,7 +116,12 @@ export const userFormSchema = z.object({
 
 /** Adding a user: the primary contact is required and the phone must be international (E.164)
  *  — the IdP texts the activation code to it. Mirrors core PersonProvisioning.contact. */
-export const userCreateSchema = userFormSchema.superRefine((v, ctx) => contactRefine(v, ctx));
+export const userCreateSchema = userFormSchema.superRefine((v, ctx) => {
+  contactRefine(v, ctx);
+  if (v.roleIds.length === 0) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['roleIds'], message: 'Select at least one role' });
+  }
+});
 
 export type UserFormValues = z.infer<typeof userFormSchema>;
 export type UserFormField = keyof UserFormValues;
@@ -119,6 +135,8 @@ export const FIELD_FOR_CODE: Record<string, UserFormField> = {
   PHONE_INVALID: 'phone',
   CONTACT_REQUIRED: 'email',
   ROLE_UNKNOWN: 'roleIds',
+  ROLE_REQUIRED: 'roleIds',
+  CHECKER_ROLE_REQUIRED: 'roleIds',
   ROLE_NOT_ASSIGNABLE: 'roleIds',
   SELF_ROLE_CHANGE: 'roleIds',
 };
@@ -146,7 +164,7 @@ export const userKeys = {
   lists: (orgId: string) => ['users', 'org', orgId, 'list'] as const,
   list: (orgId: string, q: UserListQuery) => ['users', 'org', orgId, 'list', q] as const,
   user: (orgId: string, id: string) => ['users', 'org', orgId, 'user', id] as const,
-  roles: (orgId: string) => ['users', 'org', orgId, 'roles'] as const,
+  roles: (orgId: string, q: string) => ['users', 'org', orgId, 'roles', q] as const,
 };
 
 /* ------------------------------------------------------------------ reads */
@@ -197,10 +215,18 @@ export function useUser(port: WidgetDataPortLike, orgId: string, id: string | nu
   });
 }
 
-export function useRoleOptions(port: WidgetDataPortLike, orgId: string, enabled: boolean) {
-  return useQuery({
-    queryKey: userKeys.roles(orgId),
-    queryFn: () => port.request<RoleOption[]>('users.roles', { tenantId: orgId }),
+export function useRoleOptions(port: WidgetDataPortLike, orgId: string, enabled: boolean, q: string) {
+  return useInfiniteQuery({
+    queryKey: userKeys.roles(orgId, q.trim()),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => {
+      const params: Record<string, string> = {
+        tenantId: orgId, page: String(pageParam), size: '100', sort: 'name,asc',
+      };
+      if (q.trim()) params.q = q.trim();
+      return port.request<RoleOptionPage>('users.roles', params);
+    },
+    getNextPageParam: (lastPage) => lastPage.hasNext ? lastPage.page + 1 : undefined,
     enabled,
     staleTime: 5 * 60_000,
   });

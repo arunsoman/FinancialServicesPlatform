@@ -7,10 +7,12 @@ spring:
     jdbc:
       initialize-schema: always
   datasource:
-    url: jdbc:postgresql://localhost:5432/fsp
-    username: fsp
-    password: fsp
+    url: ${FSP_DB_URL:jdbc:postgresql://localhost:5432/fsp}
+    username: ${FSP_DB_USER:fsp}
+    password: ${FSP_DB_PASSWORD:fsp}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      connection-init-sql: SET search_path TO back_office, common_operations, public
 
 server:
   port: 8080

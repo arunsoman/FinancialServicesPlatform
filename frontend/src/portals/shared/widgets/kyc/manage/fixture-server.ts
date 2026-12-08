@@ -110,8 +110,8 @@ function seed(i: number): Row {
       ]
     : [];
   const ubos: UboView[] = [
-    { id: `ubo-${i}-1`, fullName: OTHERS[(i + 2) % 3].name.replace(/\w+$/, NAMES[(i + 7) % NAMES.length].split(' ')[0]), dob: `19${70 + (i % 25)}-0${1 + (i % 9)}-1${i % 9}`, nationality: i % 7 === 4 ? 'ZA' : 'NA', idDocType: i % 7 === 4 ? 'PASSPORT' : 'NATIONAL_ID', idNumber: `${7_000_000_000 + i * 7919}`, ownershipPct: i % 3 === 0 ? '100' : '60', isPep: i % 6 === 3 },
-    ...(i % 3 === 0 ? [] : [{ id: `ubo-${i}-2`, fullName: `Selma ${NAMES[(i + 3) % NAMES.length].split(' ')[0]}`, dob: '1984-05-21', nationality: 'NA', idDocType: 'NATIONAL_ID', idNumber: `${8_400_000_000 + i * 104_729}`, ownershipPct: '40', isPep: false }]),
+    { id: `ubo-${i}-1`, fullName: OTHERS[(i + 2) % 3].name.replace(/\w+$/, NAMES[(i + 7) % NAMES.length].split(' ')[0]), email: `ubo${i}@example.test`, phone: `+2648112${String(30000 + i).padStart(5, '0')}`, dob: `19${70 + (i % 25)}-0${1 + (i % 9)}-1${i % 9}`, nationality: i % 7 === 4 ? 'ZA' : 'NA', idDocType: i % 7 === 4 ? 'PASSPORT' : 'NATIONAL_ID', idNumber: `${7_000_000_000 + i * 7919}`, ownershipPct: i % 3 === 0 ? '100' : '60', isPep: i % 6 === 3 },
+    ...(i % 3 === 0 ? [] : [{ id: `ubo-${i}-2`, fullName: `Selma ${NAMES[(i + 3) % NAMES.length].split(' ')[0]}`, email: `owner${i}@example.test`, phone: `+2648134${String(40000 + i).padStart(5, '0')}`, dob: '1984-05-21', nationality: 'NA', idDocType: 'NATIONAL_ID', idNumber: `${8_400_000_000 + i * 104_729}`, ownershipPct: '40', isPep: false }]),
   ];
   const bank = ['BWK', 'FNB', 'NED', 'SBN'][i % 4];
   const bankAccounts: BankAccountView[] = [

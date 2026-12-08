@@ -43,7 +43,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleUnhandled(Exception e) {
-        log.error("api_problem code=INTERNAL_ERROR detail={}", e.getMessage(), e);
+        log.error("api_problem code=INTERNAL_ERROR errorType={}", e.getClass().getSimpleName());
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("type", "about:blank");
         body.put("title", "INTERNAL_ERROR");

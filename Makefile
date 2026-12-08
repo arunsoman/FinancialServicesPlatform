@@ -24,6 +24,7 @@ infra-up:
 	@docker compose -f infrastructure/docker-compose.yml up -d
 	@echo "Waiting for services..."
 	@sleep 3
+	@docker compose -f infrastructure/docker-compose.yml --profile stack run --rm manufacturer-db-init
 	@docker compose -f infrastructure/docker-compose.yml ps
 
 infra-down:
@@ -73,6 +74,9 @@ tb-clean: tb-reset
 
 backend-core:
 	@cd backend/core && ../gradlew bootRun
+
+backend-manufacturer-management:
+	@cd backend/manufacturer-management && FSP_MANUFACTURER_DB_PASSWORD=$${FSP_MANUFACTURER_DB_PASSWORD:-dev-manufacturer-db} ../gradlew bootRun
 
 
 backend-idp:
@@ -125,7 +129,7 @@ pki:
 	@echo "dev PKI regenerated in infrastructure/pki/dev (gitignored)"
 
 stack-up:
-	docker compose -f infrastructure/docker-compose.yml --profile stack up -d --build core idp gateway bff
+	docker compose -f infrastructure/docker-compose.yml --profile stack up -d --build core idp gateway bff manufacturer-management
 
 stack-down:
 	docker compose -f infrastructure/docker-compose.yml --profile stack down

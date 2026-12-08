@@ -26,6 +26,8 @@ tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 
 $PSQL -X -q -At -v ON_ERROR_STOP=1 -v seed_person="$SEED_PERSON" >"$tmp" <<'SQL'
+SET search_path TO common_operations, back_office, public;
+
 CREATE TEMP VIEW menus AS
   SELECT DISTINCT ON (portal) portal, layout_json::jsonb AS layout, schema_version
   FROM ui_layouts
@@ -95,6 +97,7 @@ fi
 -- to exactly this on deploy. The pull request that changes this file is the review.
 --   * maker = platform-admin (system seed V2); no approval row;
 --   * portals read the published layout straight from core; nothing is signed.
+SET search_path TO common_operations, back_office, public;
 
 EOF
   echo "-- ===== widgets ====="

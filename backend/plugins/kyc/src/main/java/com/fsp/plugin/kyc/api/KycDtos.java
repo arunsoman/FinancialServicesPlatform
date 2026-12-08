@@ -45,15 +45,16 @@ public final class KycDtos {
         String caseKind, CustomerView customer
     ) {}
 
-    /** The individual on a CUSTOMER case. Contacts are masked; contactVerified gates approval. */
+    /** CUSTOMER contacts remain masked; ID details are visible to kyc.review and make piiMasked false. */
     public record CustomerView(UUID personId, String firstName, String lastName, String gender,
                                LocalDate dateOfBirth, String email, String phone, String primaryContact,
-                               boolean contactVerified, Instant contactVerifiedAt, Instant activationSentAt) {}
+                               boolean contactVerified, Instant contactVerifiedAt, Instant activationSentAt,
+                               String idType, String idNumber, LocalDate idExpiryDate) {}
 
     public record CheckView(UUID checkId, String checkType, String result, String details,
                             boolean simulated, Instant checkedAt) {}
 
-    public record UboView(UUID id, int personNo, String fullName, String idDocType, String idNumber,
+    public record UboView(UUID id, int personNo, String fullName, String phone, String email, String idDocType, String idNumber,
                           BigDecimal ownershipPct, boolean isPep) {}
 
     public record BankAccountView(UUID id, String holderName, String bankName, String branchCode,
@@ -86,7 +87,8 @@ public final class KycDtos {
     public record CreateCustomerRequest(String firstName, String lastName, String gender, LocalDate dateOfBirth,
                                         String phone, String email, String primaryContact,
                                         AddressRequest residentialAddress, Boolean postalSameAsResidential,
-                                        AddressRequest postalAddress) {}
+                                        AddressRequest postalAddress, String idType, String idNumber,
+                                        LocalDate idExpiryDate) {}
 
     /** A Namibian address, as the organization application captures it (region from the REGION master). */
     public record AddressRequest(String line, String city, String region, String postalCode) {}

@@ -39,6 +39,12 @@ flowchart TB
         VAS["VAS / Inventory :8084<br/>own DB: fsp_plugin_inventory<br/>own Flyway migrations"]
     end
 
+    subgraph Manufacturer["Manufacturer Management (private internal service)"]
+        MM["UBO contacts + login profile :8088"]
+        MMDB[(manufacturer_management database)]
+        MM --> MMDB
+    end
+
     UX -->|HTTPS session| BFF -->|Bearer + DPoP| GW
     GW -->|"/idp/**"| IDP
     GW -->|"/v1/** + identity headers"| CORE
@@ -46,6 +52,7 @@ flowchart TB
     KYC & VAS -->|on-behalf calls via Gateway| GW
     CORE -->|JPA/Postgres| PG
     CORE -->|TB client 0.17.9| TB
+    CORE -->|authenticated outbox delivery| MM
 ```
 
 ---
@@ -72,7 +79,7 @@ For detailed specifications, sequence flows, and schemas, read the modular chapt
 
 | Chapter | Topic | What It Settles |
 |---|---|---|
-| [01. Runtime Topology](architecture/01-runtime-topology.md) | Topology & Protocols | Service ports (:8080, :8081, :8082, :8090, :8083, :3000), request lifecycles, and omnichannel ingress (Web, App, USSD, SMS, POS). |
+| [01. Runtime Topology](architecture/01-runtime-topology.md) | Topology & Protocols | Service ports (:8080, :8081, :8082, :8083, :8088, :8090, :3000), request lifecycles, and omnichannel ingress (Web, App, USSD, SMS, POS). |
 | [02. Identity & Security](architecture/02-identity-and-security.md) | FAPI 2.0 & Tokens | Actor types (PERSON, MACHINE, DELEGATED), DPoP proofs, operation catalog boot gate, and internal trusted hops. |
 | [03. Tenancy & RBAC](architecture/03-tenancy-and-rbac.md) | Hierarchy & Grants | Subtree reachability (`hierarchy_path`), anchor roles, permission scopes, and act-as tenant ("sudo") delegation. |
 | [04. The Money Engine](architecture/04-money-engine.md) | Books, CoA, JE & TB | Direct matching posting planner, posting state machine, `COMMIT_UNKNOWN` recovery protocol, and TigerBeetle driver isolation. |
@@ -99,7 +106,7 @@ The one-page checklist every change is measured against:
 | 3 | One-line structured logs for every incident; MDC correlation; secrets never logged | log pattern + `AuditService` |
 | 4 | Optimistic `@Version` + state preconditions + `KeyLocks` dispatch serialization; never `synchronized` on singletons | `KeyLocks` |
 | 5 | Idempotency key on every `/v1` mutation; insert-first semantics; 5xx not cached | `IdempotencyFilter` |
-| 6 | Demo data only under `client-demo` seed; migrations immutable; next migration = V32. psp/emi/recon own **separate databases with their own Flyway histories** (R5 isolation — not part of this sequence) | Flyway layout |
+| 6 | Demo data only under `client-demo` seed; migrations immutable; next core migration = V48. Manufacturer Management, psp/emi/recon own separate databases/Flyway histories | Flyway layout |
 | 7 | Four-eyes at person_id; machines can never make/check | service preconditions |
 | 8 | Minor units (`long`, `NUMERIC(20,0)`, string on wire); TB ledger id = ISO-4217 numeric | `Amount` contract |
 | 9 | Balanced JE ≥ 2 lines; direct debit-credit matching; deterministic uuid5 transfer ids; linked chain except final leg | `PostingPlanner` |

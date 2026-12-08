@@ -49,7 +49,11 @@ class RoleTemplatesTest {
 
     @Test
     void makerTemplateCarriesNoCheckerOnlyKeys() {
-        assertThat(RoleTemplates.adminKeys("DISTRIBUTOR"))
-            .doesNotContain("je.approve", "kyc.approve", "gl.account.approve", "bank.account.approve");
+        assertThat(RoleTemplates.makerKeys("DISTRIBUTOR"))
+            .contains("je.create", "org.onboard_child")
+            .doesNotContain("user.manage", "role.manage", "je.approve", "kyc.approve",
+                "gl.account.approve", "bank.account.approve", "invoice.void.approve");
+        assertThat(RoleTemplates.makerKeys("MERCHANT"))
+            .doesNotContain("org.onboard_child", "org.create", "screening.run");
     }
 }

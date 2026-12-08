@@ -76,13 +76,14 @@ public class UserAdminService {
     private final AuditService audit;
     private final OutboxService outbox;
     private final ApprovalService approvals;
+    private final UserManagementAuditService userManagementAudit;
     private final ObjectMapper mapper;
     private final FspProperties props;
 
     public UserAdminService(PersonRepository persons, PersonProvisioning provisioning, RoleRepository roles,
                             RbacRepository rbac, TenantRepository tenants, PermissionService permissions,
                             AuditService audit, OutboxService outbox, ApprovalService approvals,
-                            ObjectMapper mapper, FspProperties props) {
+                            UserManagementAuditService userManagementAudit, ObjectMapper mapper, FspProperties props) {
         this.persons = persons;
         this.provisioning = provisioning;
         this.roles = roles;
@@ -92,6 +93,7 @@ public class UserAdminService {
         this.audit = audit;
         this.outbox = outbox;
         this.approvals = approvals;
+        this.userManagementAudit = userManagementAudit;
         this.mapper = mapper;
         this.props = props;
     }
@@ -130,6 +132,8 @@ public class UserAdminService {
     private static final Map<String, String> SORT_FIELDS = Map.of(
         "username", "username", "fullName", "fullName", "status", "status",
         "createdAt", "createdAt", "updatedAt", "updatedAt");
+    private static final Map<String, String> ROLE_OPTION_SORT_FIELDS = Map.of(
+        "name", "name", "key", "key", "scope", "scope");
     static final String DEFAULT_SORT = "username,asc";
     private static final List<String> STATUSES = List.of(STATUS_PENDING, "ACTIVE", "DISABLED", "ARCHIVED");
 
@@ -208,16 +212,52 @@ public class UserAdminService {
     }
 
     @Transactional(readOnly = true)
-    public List<UserDtos.RoleOption> roleOptions(UUID tenantId, Actor actor) {
+    public UserDtos.RoleOptionPage roleOptions(UUID tenantId, Actor actor, Integer page, Integer size,
+                                               String q, String sort) {
         requireOrg(actor, tenantId);
+        int pageNum = page == null || page < 0 ? 0 : page;
+        int pageSize = size == null || size < 1 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
+        String sortKey = sort == null || sort.isBlank() ? "name,asc" : sort.trim();
+        String term = roleSearchTerm(q);
+        Page<Role> rows = roles.searchByTenantId(tenantId, term,
+            PageRequest.of(pageNum, pageSize, parseRoleOptionSort(sortKey)));
         Set<String> held = permissions.effectiveKeys(actor, tenantId);
-        return roles.findByTenantId(tenantId).stream()
-            .sorted(Comparator.comparing(r -> r.name))
-            .map(r -> {
-                List<String> keys = rbac.permissionKeysForRole(r.id);
-                return new UserDtos.RoleOption(r.id, r.key, r.name, r.scope, keys.size(), held.containsAll(keys));
-            })
-            .toList();
+        Map<UUID, List<String>> keysByRole = new java.util.HashMap<>();
+        if (!rows.getContent().isEmpty()) {
+            for (Object[] pair : rbac.permissionKeysForRoles(rows.getContent().stream().map(role -> role.id).toList())) {
+                UUID roleId = (UUID) pair[0];
+                keysByRole.computeIfAbsent(roleId, ignored -> new ArrayList<>()).add((String) pair[1]);
+            }
+        }
+        List<UserDtos.RoleOption> items = rows.getContent().stream().map(role -> {
+            List<String> keys = keysByRole.getOrDefault(role.id, List.of());
+            return new UserDtos.RoleOption(role.id, role.key, role.name, role.scope, keys.size(),
+                canAssignRole(role, held, keys));
+        }).toList();
+        return new UserDtos.RoleOptionPage(items, pageNum, pageSize, rows.getTotalElements(), rows.getTotalPages(),
+            rows.hasNext(), sortKey, term);
+    }
+
+    private static Sort parseRoleOptionSort(String sort) {
+        String[] parts = sort.split(",", -1);
+        String field = ROLE_OPTION_SORT_FIELDS.get(parts[0].trim());
+        String direction = parts.length > 1 ? parts[1].trim().toLowerCase(Locale.ROOT) : "asc";
+        if (field == null || parts.length > 2 || !(direction.equals("asc") || direction.equals("desc"))) {
+            throw ApiException.badRequest("SORT_INVALID", "Role sort must use name, key or scope and asc/desc");
+        }
+        Sort primary = Sort.by(direction.equals("desc") ? Sort.Direction.DESC : Sort.Direction.ASC, field);
+        return primary.and(Sort.by("id"));
+    }
+
+    private static String roleSearchTerm(String q) {
+        if (q == null || q.isBlank()) return null;
+        String term = q.trim().toLowerCase(Locale.ROOT);
+        return term.length() > 100 ? term.substring(0, 100) : term;
+    }
+
+    private static boolean canAssignRole(Role role, Set<String> held, List<String> keys) {
+        return held.containsAll(keys) || (held.contains(PERMISSION)
+            && RoleTemplates.CHECKER_ROLE.equals(role.key));
     }
 
     // ----------------------------------------------------------------- writes
@@ -243,6 +283,11 @@ public class UserAdminService {
             : in.primaryContact().trim().toUpperCase(Locale.ROOT);
         PersonProvisioning.Contact contact = PersonProvisioning.contact(in.email(), in.phone(), primary);
         List<Role> grant = resolveRoles(tenantId, in.roleIds());
+        if (grant.isEmpty()) throw ApiException.badRequest("ROLE_REQUIRED", "At least one organization role is required");
+        boolean checkerRole = grant.stream().anyMatch(role -> RoleTemplates.CHECKER_ROLE.equals(role.key));
+        if (Boolean.TRUE.equals(in.checker()) && !checkerRole) {
+            throw ApiException.badRequest("CHECKER_ROLE_REQUIRED", "Select the Checker role for a designated checker");
+        }
         requireAssignable(actor, tenantId, grant, null);
 
         // Stage the person in PENDING state — no sign-in, no roles until checker approves.
@@ -253,7 +298,7 @@ public class UserAdminService {
         try {
             payload = mapper.writeValueAsString(Map.of(
                 "roleIds", grant.stream().map(r -> r.id.toString()).toList(),
-                "checker", Boolean.TRUE.equals(in.checker())));
+                "checker", checkerRole));
         } catch (Exception e) {
             throw ApiException.serviceUnavailable("PAYLOAD_SERIALIZE", "Failed to serialize create payload");
         }
@@ -299,7 +344,12 @@ public class UserAdminService {
         }
         List<Role> proposedRoles = in.roleIds() == null ? currentRoles(p) : resolveRoles(tenantId, in.roleIds());
         requireAssignable(actor, tenantId, proposedRoles, p.id);
+        boolean hasCheckerRole = proposedRoles.stream().anyMatch(role -> RoleTemplates.CHECKER_ROLE.equals(role.key));
+        if (Boolean.TRUE.equals(in.checker()) && !hasCheckerRole) {
+            throw ApiException.badRequest("CHECKER_ROLE_REQUIRED", "Select the Checker role for a designated checker");
+        }
         boolean proposedChecker = in.checker() == null ? p.isChecker : in.checker();
+        proposedChecker = proposedChecker || hasCheckerRole;
 
         String payload;
         try {
@@ -384,7 +434,7 @@ public class UserAdminService {
         approvals.open(tenantId, ApprovalRequest.OpType.USER_PASSWORD_RESET, p.id, actor,
             "password-reset-request:" + p.username, null);
         record(actor, tenantId, "USER_PASSWORD_RESET_REQUESTED", p.id, before, before);
-        log.info("user_password_reset_requested personId={} tenant={} by={} (awaiting checker approval)",
+        log.info("user_reset_requested personId={} tenant={} by={} (awaiting checker approval)",
             p.id, tenantId, actor.personId());
         return before;
     }
@@ -451,13 +501,20 @@ public class UserAdminService {
         if (!STATUS_PENDING.equals(p.status)) {
             throw ApiException.conflict("USER_STATE", "User is not in PENDING state (current: %s)".formatted(p.status));
         }
-        List<UUID> roleIds = parseRoleIdsFromPayload(payloadJson);
-        p.isChecker = parseCheckerFromPayload(payloadJson, false);
+        List<Role> grantedRoles = resolveRoles(p.tenantId, parseRoleIdsFromPayload(payloadJson));
+        if (grantedRoles.isEmpty()) throw ApiException.badRequest("ROLE_REQUIRED", "At least one organization role is required");
+        p.isChecker = parseCheckerFromPayload(payloadJson, false)
+            || grantedRoles.stream().anyMatch(role -> RoleTemplates.CHECKER_ROLE.equals(role.key));
         p.status = "ACTIVE";
         p.updatedAt = Instant.now();
         Person saved = persons.saveAndFlush(p);
-        for (UUID roleId : roleIds) provisioning.assignRole(saved.id, roleId);
-        log.info("user_create_applied personId={} tenant={} roles={} checker={}", saved.id, saved.tenantId, roleIds.size(), checkerId);
+        for (Role role : grantedRoles) {
+            provisioning.assignRole(saved.id, role.id);
+            userManagementAudit.record(saved.tenantId, checkerId, saved.id, saved.username, role.key, "USER_CREATE");
+            outbox.record("Person", saved.id, "Person.RoleAssigned",
+                roleAssignmentPayload(saved.id, saved.tenantId, role.key));
+        }
+        log.info("user_create_applied personId={} tenant={} roles={} checker={}", saved.id, saved.tenantId, grantedRoles.size(), checkerId);
     }
 
     /** Apply an approved USER_UPDATE: fields + roles. */
@@ -563,6 +620,15 @@ public class UserAdminService {
         }
     }
 
+    private String roleAssignmentPayload(UUID personId, UUID tenantId, String roleKey) {
+        try {
+            return mapper.writeValueAsString(Map.of(
+                "personId", personId.toString(), "tenantId", tenantId.toString(), "roleKey", roleKey));
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to serialize role assignment event", e);
+        }
+    }
+
     private void requireOrg(Actor actor, UUID tenantId) {
         permissions.require(actor, PERMISSION, tenantId);
         if (!tenants.existsById(tenantId)) {
@@ -646,7 +712,7 @@ public class UserAdminService {
         for (Role r : touched) {
             List<String> keys = rbac.permissionKeysForRole(r.id);
             if (held.containsAll(keys)) continue;
-            if (RoleTemplates.ADMIN_ROLE.equals(r.key) || RoleTemplates.CHECKER_ROLE.equals(r.key)) {
+            if (held.contains(PERMISSION) && RoleTemplates.CHECKER_ROLE.equals(r.key)) {
                 if (subjectPersonId == null || !actor.personId().equals(subjectPersonId)) {
                     log.info("role_assignment_born_role personId={} tenant={} role={} staged=true", actor.personId(), tenantId, r.key);
                     continue;

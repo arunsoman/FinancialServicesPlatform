@@ -90,7 +90,7 @@ public class ApiProxyController {
             try {
                 dpopProofHolder[0] = idp.createDPoPProofForApi(dpopKey, props.getGateway().getBaseUrl() + gatewayPath, method);
             } catch (Exception e) {
-                log.warn("dpop_proof_generation_failed path={}", request.getRequestURI(), e);
+                log.warn("dpop_proof_generation_failed errorType={}", e.getClass().getSimpleName());
             }
         }
 
@@ -149,7 +149,7 @@ public class ApiProxyController {
             }
             writeProblem(response, e.getStatusCode().value(), e.getResponseBodyAsString());
         } catch (Exception e) {
-            log.error("proxy_failure path={} detail={}", request.getRequestURI(), e.getMessage(), e);
+            log.error("proxy_failure method={} errorType={}", method, e.getClass().getSimpleName());
             reject(response, 502, "UPSTREAM_UNAVAILABLE", "Gateway service unavailable");
         }
     }

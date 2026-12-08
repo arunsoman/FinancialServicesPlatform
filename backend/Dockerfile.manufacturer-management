@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1
+
+FROM eclipse-temurin:25-jdk-alpine AS build
+WORKDIR /workspace
+ENV GRADLE_VERSION=9.9.1
+ENV GRADLE_HOME=/opt/gradle
+RUN wget -q -O gradle.zip https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip \
+    && unzip -q gradle.zip -d /opt \
+    && mv /opt/gradle-${GRADLE_VERSION} ${GRADLE_HOME} \
+    && rm gradle.zip
+ENV PATH=${GRADLE_HOME}/bin:${PATH}
+
+COPY gradle/wrapper/ gradle/wrapper/
+COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
+COPY manufacturer-management/build.gradle.kts manufacturer-management/build.gradle.kts
+COPY manufacturer-management/src manufacturer-management/src
+
+RUN gradle :manufacturer-management:bootJar --no-daemon -x test
+
+FROM eclipse-temurin:25-jre-alpine
+WORKDIR /app
+RUN addgroup -S fsp && adduser -S fsp -G fsp
+COPY --from=build /workspace/manufacturer-management/build/libs/*.jar app.jar
+USER fsp
+EXPOSE 8088
+ENTRYPOINT ["java", "-jar", "app.jar"]

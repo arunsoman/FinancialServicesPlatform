@@ -6,6 +6,8 @@ import com.fsp.core.common.ApiException;
 import com.fsp.core.config.FspProperties;
 import com.fsp.core.identity.PersonProvisioning;
 import com.fsp.core.ledger.LedgerService;
+import com.fsp.core.identity.UserManagementAuditService;
+import com.fsp.core.manufacturer.ManufacturerUboProvisioningRepository;
 import com.fsp.core.outbox.OutboxService;
 import com.fsp.core.tenant.Tenant;
 import com.fsp.core.tenant.TenantRepository;
@@ -29,7 +31,8 @@ class TenantChildrenLadderTest {
 
     private final TenantRepository tenants = mock(TenantRepository.class);
     private final TenantChildrenService service = new TenantChildrenService(tenants, mock(PersonProvisioning.class),
-        mock(AuditService.class), mock(OutboxService.class), mock(FspProperties.class), mock(LedgerService.class));
+        mock(AuditService.class), mock(OutboxService.class), mock(FspProperties.class), mock(LedgerService.class),
+        mock(ManufacturerUboProvisioningRepository.class), mock(UserManagementAuditService.class));
     private final Actor maker = new Actor(UUID.randomUUID(), "platform-admin", UUID.randomUUID());
 
     private UUID parent(String type, String subType) {

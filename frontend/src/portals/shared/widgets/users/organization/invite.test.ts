@@ -11,7 +11,7 @@ import type { UserFormValues, UserRow } from './model';
 import usersOrganizationWidget from './index';
 
 const base: UserFormValues = {
-  username: 'ada.admin', fullName: 'Ada Admin', email: '', phone: '', roleIds: [], checker: false, primaryContact: 'EMAIL',
+  username: 'ada.admin', fullName: 'Ada Admin', email: '', phone: '', roleIds: ['maker'], checker: false, primaryContact: 'EMAIL',
 };
 const issues = (v: UserFormValues) => {
   const r = userCreateSchema.safeParse(v);
@@ -24,6 +24,10 @@ describe('adding a user — no password, a primary contact instead', () => {
     expect(issues({ ...base, primaryContact: 'PHONE' }).phone).toMatch(/SMS/);
     expect(issues({ ...base, primaryContact: 'PHONE', phone: '081 123' }).phone).toMatch(/international/);
     expect(issues({ ...base, email: 'ada@x.com' })).toEqual({});
+  });
+
+  it('requires at least one role before staging a new user', () => {
+    expect(issues({ ...base, email: 'ada@x.com', roleIds: [] }).roleIds).toMatch(/role/);
   });
 
   it('sends the contact (E.164) and the channel, never a password', () => {

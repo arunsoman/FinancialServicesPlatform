@@ -48,7 +48,7 @@ public class ParService {
                                             ParRequestData parData) {
         String ticket = "pwt_" + UUID.randomUUID().toString().replace("-", "");
         pwTicketStore.put(ticket, new PasswordChangeTicket(username, personId, tenantId, parData, Instant.now()));
-        log.debug("password_change_ticket_stored username={} clientId={}", username, parData.clientId());
+        log.debug("first_login_ticket_stored personId={} clientId={}", personId, parData.clientId());
         return ticket;
     }
 
@@ -87,7 +87,7 @@ public class ParService {
     public String storeMfaTicket(String username, UUID personId, UUID tenantId, ParRequestData parData) {
         String ticket = "mfa_" + UUID.randomUUID().toString().replace("-", "");
         mfaTicketStore.put(ticket, new MfaTicket(username, personId, tenantId, parData, Instant.now()));
-        log.debug("mfa_ticket_stored username={} clientId={}", username, parData.clientId());
+        log.debug("mfa_ticket_stored personId={} clientId={}", personId, parData.clientId());
         return ticket;
     }
 

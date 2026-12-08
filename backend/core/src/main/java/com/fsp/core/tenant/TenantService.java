@@ -17,8 +17,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Tenant hierarchy management. Platform root creates PSP tenants (with maker+checker personnel
- * and scoped roles); PSP admins onboard supply-chain tenants through the KYC plugin flow.
+ * Tenant hierarchy management. Platform root creates PSP tenants (with admin/checker personnel
+ * and scoped admin/maker/checker roles); PSP admins onboard supply-chain tenants through KYC.
  */
 @Slf4j
 @Service
@@ -78,6 +78,8 @@ public class TenantService {
 
         Role adminRole = provisioning.ensureRole(psp.id, RoleTemplates.ADMIN_ROLE, "Tenant Admin", "TENANT",
             RoleTemplates.adminKeys(psp.subType));
+        provisioning.ensureRole(psp.id, RoleTemplates.MAKER_ROLE, "Tenant Maker", "TENANT",
+            RoleTemplates.makerKeys(psp.subType));
         Role checkerRole = provisioning.ensureRole(psp.id, RoleTemplates.CHECKER_ROLE, "Tenant Checker", "TENANT",
             RoleTemplates.checkerKeys(psp.subType, false));
 

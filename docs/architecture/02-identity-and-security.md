@@ -84,14 +84,17 @@ flowchart LR
 
 A tenant admin can override the default native IdP by setting `idp_configs.provider = THIRD_PARTY` (issuer URL etc.). Third-party identities federate via `idp_identities(issuer, subject) → person_id`; until the federation client lands, external logins surface `503 IDP_EXTERNAL_FEDERATION_PENDING`. Entitlements never move — RBAC stays in core.
 
-## 6. First-login password change (F-8)
+## 6. Invited-user activation and legacy password change (F-8)
 
-Persons provisioned by API (user create, KYC saga admin/checker, PSP creation, child-org
-provisioning) are born with the shared bootstrap password (`FSP_PERSON_PASSWORD`). They
-must replace it at first sign-in; nothing in the platform may let a shared secret survive
-indefinitely.
+New invited identities — including the organization’s first-listed UBO, admin/checker,
+and KYC customers — are created with a random 256-bit unusable secret whose only stored
+form is a BCrypt hash. The IdP blocks sign-in until the person completes a one-time
+activation at the hosted IdP page. For organization onboarding the UBO receives the
+`TENANT_ADMIN` role and a single activation email containing the generated username and
+activation link; no generated password or credential PDF is sent.
 
-Flow (credentials never leave the IdP origin):
+Legacy/bootstrap identities with `persons.password_must_change = true` use the separate
+hosted password-change ticket below; this is not an OAuth password grant.
 
 ```mermaid
 sequenceDiagram
@@ -100,28 +103,28 @@ sequenceDiagram
     participant I as IdP (:8082)
     participant DB as persons table
 
-    P->>B: portal /login
-    B->>I: PAR (request_uri)
+    P->>B: GET /bff/auth/login
+    B->>I: PAR (authorization_code, PKCE S256, state)
     I-->>P: /idp/login form
-    P->>I: POST /idp/authorize/callback (username, temp password)
-    I->>DB: verify bcrypt + password_must_change = true
+    P->>I: POST hosted /idp/authorize/callback (credentials stay at IdP)
+    I->>DB: verify BCrypt + password_must_change = true
     I-->>P: hosted change form (short-lived ticket parks the PAR data)
     P->>I: POST /idp/password/complete (new password + confirm)
     I->>I: policy: 10–128 chars, ≠ current, confirm match
     I->>DB: password_hash ← bcrypt(new), password_must_change ← false
-    I-->>P: 302 redirect_uri?code=… (same PAR client, same state)
-    P->>B: code → session
+    I-->>P: 302 /bff/auth/callback?code&state&iss
+    B->>I: authorization_code exchange (PKCE + DPoP + private_key_jwt)
+    I-->>B: sender-constrained token; BFF stores it server-side
+    B-->>P: HttpOnly SameSite=Lax session cookie
 ```
 
-- **Flag, not heuristic:** `persons.password_must_change` (V24) is set `true` at every
-  provisioning site that hands out the bootstrap password (`PersonProvisioning.createPerson`
-  param). SQL seeds (system/demo personas) keep the default `false` — their passwords are
-  environment constants such as `demo1234`, intended to be rotated by ops, not changed per person.
-- **Single seam:** the native IdP owns credential verification (`IdpTokenService.grantPassword`)
-  and now also the change: policy check, bcrypt write, flag flip. Core never sees the new
-  password; BFF/SPA only ever see the final auth code.
-- **Direct token grants are refused:** a ROPC `password` grant for a must-change person gets
-  `403 PASSWORD_CHANGE_REQUIRED` — the change is only possible through the hosted surface.
+- **Invited accounts:** `PersonProvisioning.createInvitedPerson` generates a random secret,
+  BCrypt-hashes it, and relies on activation/contact verification; no plaintext password
+  column is populated and `FSP_PERSON_PASSWORD` is not used for these accounts.
+- **Legacy bootstrap flag:** `persons.password_must_change` remains the explicit gate for
+  older seeded/bootstrap users; the hosted IdP owns the password check and change.
+- **No ROPC:** `/idp/token` rejects `grant_type=password`; hosted credentials are verified
+  only in the IdP authorization flow. Core and the BFF never receive the password.
 - **Ticket semantics:** the change ticket (`ParService.PasswordChangeTicket`) parks the PAR
   request for 10 minutes, is re-readable across validation failures (policy / mismatch /
   same-as-current re-render the form), and is strictly consumed once on success.
@@ -161,14 +164,14 @@ sequenceDiagram
     I->>DB: bcrypt(new), password_must_change=false, token consumed
 ```
 
-MFA (native `password` grant + hosted authorize both covered):
+MFA is part of the hosted authorization flow; there is no native password grant:
 
-* Password verified + `user_mfa` row exists → `401 MFA_REQUIRED`; an OTP challenge is
-  issued and dispatched to the enrolled channel (EMAIL or SMS); the grant must then add
-  `otp`. Re-requests inside the 60 s cooldown reuse the live challenge (no SMS pumping).
-* Hosted authorize flow parks the PAR in an `MfaTicket` (mirrors the F-8 change
-  ticket) and renders a code-entry page; `POST /idp/mfa/verify` resumes the PAR.
-* Enrolment (bearer-authenticated self-service): `GET /idp/mfa` →
+* After the hosted IdP form verifies the password, an enrolled `user_mfa` factor causes
+  an OTP challenge to be dispatched to the enrolled channel (EMAIL or SMS). Re-requests
+  inside the 60 s cooldown reuse the live challenge (no SMS pumping).
+* The IdP parks the PAR in an `MfaTicket` and renders a code-entry page; successful
+  `POST /idp/mfa/verify` resumes the PAR and issues an authorization code.
+* Enrolment (authenticated self-service through the BFF session): `GET /idp/mfa` →
   `{channel, hasEmail, hasPhone}` (never raw contacts); `PUT /idp/mfa {channel}` sends
   a confirmation code TO the chosen channel (possession proof);
   `POST /idp/mfa/confirm {code}` writes the row; `DELETE /idp/mfa {password}` requires
@@ -177,6 +180,7 @@ MFA (native `password` grant + hosted authorize both covered):
 FAPI/SCA posture: secrets only as SHA-256 hashes at rest; all codes/links single-use
 with bounded attempts; reset requests answer 204 regardless of account existence (RFC
 9700 anti-enumeration); the sweepers log purpose/person/outcome only — never addresses,
-codes or message text (AGENTS §2c). (⛏: SPA screens for the `MFA_REQUIRED` grant step
-and the `/#/reset` route; distributed rate-limit hardening beyond per-challenge caps;
-TOTP/WebAuthn as additional second factors.)
+codes or message text (AGENTS §2c). The browser remains on the hosted IdP for password
+and MFA entry; the BFF receives only the authorization callback and owns the resulting
+server-side token/session. Remaining work: the `/#/reset` convenience route, distributed
+rate-limit hardening beyond per-challenge caps, and TOTP/WebAuthn as additional factors.

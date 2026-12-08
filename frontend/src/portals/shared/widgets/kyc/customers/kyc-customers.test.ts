@@ -20,7 +20,8 @@ const fail = async (p: Promise<unknown>) => {
   throw new Error('expected a refusal');
 };
 const HOME = { line: '12 Robert Mugabe Ave', city: 'Windhoek', region: 'KHOMAS', postalCode: '' };
-const valid = { ...emptyCustomer(), firstName: 'John', lastName: 'Doe', gender: 'MALE', dateOfBirth: '1990-01-01', email: 'john@example.com', residentialAddress: HOME };
+const valid = { ...emptyCustomer(), firstName: 'John', lastName: 'Doe', gender: 'MALE', dateOfBirth: '1990-01-01',
+  idType: 'NATIONAL_ID', idNumber: ' ID-123456 ', idExpiryDate: '2030-01-01', email: 'john@example.com', residentialAddress: HOME };
 
 beforeEach(() => resetCustomerFixtures());
 
@@ -44,6 +45,13 @@ describe('customer registration form', () => {
     expect(e['residentialAddress.line']).toMatch(/residential street address/);
     expect(e['residentialAddress.city']).toBeDefined();
     expect(e['residentialAddress.region']).toBe('Choose a region');
+  });
+
+  it('requires customer ID details and a future expiry date without rewriting the ID number', () => {
+    expect(validateCustomer({ ...valid, idType: '' }).idType).toBe('Choose an ID type');
+    expect(validateCustomer({ ...valid, idNumber: ' ' }).idNumber).toBe('Enter the ID number');
+    expect(validateCustomer({ ...valid, idExpiryDate: '2020-01-01' }).idExpiryDate).toBe('ID expiry date must be in the future');
+    expect(customerToWire(valid)).toMatchObject({ idType: 'NATIONAL_ID', idNumber: ' ID-123456 ', idExpiryDate: '2030-01-01' });
   });
 
   it('a different postal address is validated and sent only when it differs', () => {

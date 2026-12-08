@@ -10,6 +10,7 @@ import com.fsp.core.config.FspProperties;
 import com.fsp.core.outbox.OutboxService;
 import com.fsp.core.rbac.PermissionService;
 import com.fsp.core.rbac.RbacRepository;
+import com.fsp.core.rbac.Role;
 import com.fsp.core.rbac.RoleRepository;
 import com.fsp.core.tenant.TenantRepository;
 import org.junit.jupiter.api.Test;
@@ -44,14 +45,16 @@ class UserInviteActivationTest {
     private final PersonProvisioning provisioning = mock(PersonProvisioning.class);
     private final RoleRepository roles = mock(RoleRepository.class);
     private final TenantRepository tenants = mock(TenantRepository.class);
+    private final UserManagementAuditService userManagementAudit = mock(UserManagementAuditService.class);
+    private final Role userRole = organizationRole();
     private final UserAdminService svc = new UserAdminService(persons, provisioning, roles, mock(RbacRepository.class),
         tenants, mock(PermissionService.class), mock(AuditService.class), mock(OutboxService.class),
-        mock(ApprovalService.class), new ObjectMapper(), new FspProperties());
+        mock(ApprovalService.class), userManagementAudit, new ObjectMapper(), new FspProperties());
     private final Actor admin = new Actor(UUID.randomUUID(), "admin", TENANT);
 
     UserInviteActivationTest() {
         when(tenants.existsById(TENANT)).thenReturn(true);
-        when(roles.findByTenantId(TENANT)).thenReturn(List.of());
+        when(roles.findByTenantId(TENANT)).thenReturn(List.of(userRole));
         when(persons.findByUsernameIgnoreCase(anyString())).thenReturn(Optional.empty());
         when(provisioning.createInvitedPerson(any(), anyString(), anyString(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean()))
             .thenAnswer(inv -> {
@@ -70,6 +73,16 @@ class UserInviteActivationTest {
             });
     }
 
+    private static Role organizationRole() {
+        Role role = new Role();
+        role.id = UUID.randomUUID();
+        role.tenantId = TENANT;
+        role.key = "TENANT_ADMIN";
+        role.name = "Tenant Admin";
+        role.scope = "TENANT";
+        return role;
+    }
+
     private Person approved(String primary, Instant verifiedAt) {
         Person p = new Person();
         p.id = UUID.randomUUID();
@@ -85,7 +98,7 @@ class UserInviteActivationTest {
     @Test
     void createInvitesWithTheContactAndNeverABootstrapPassword() {
         var view = svc.create(TENANT, new UserDtos.CreateUser("ada.admin", "Ada Admin", " ADA@x.com ", "0026481 111 2222",
-            List.of(), false, "PHONE"), admin);
+            List.of(userRole.id), false, "PHONE"), admin);
 
         verify(provisioning).createInvitedPerson(eq(TENANT), eq("ada.admin"), eq("Ada Admin"), eq("ada@x.com"),
             eq("+264811112222"), eq("PHONE"), eq("PENDING"), eq(false), eq(false));
@@ -132,14 +145,58 @@ class UserInviteActivationTest {
         ApprovalRequest a = mock(ApprovalRequest.class);
         a.targetResourceId = invited.id;
         handler.apply(a, false, admin, "no");
-        verify(idp, never()).triggerActivation(any());
+        verify(idp, never()).triggerActivation(any(), any());
 
         handler.apply(a, true, admin, "ok"); // no tx synchronization in a unit test → sent directly
-        verify(idp).triggerActivation(invited.id);
+        verify(idp).triggerActivation(invited.id, admin);
 
         a.targetResourceId = legacy.id;
         handler.apply(a, true, admin, "ok");
-        verify(idp, never()).triggerActivation(legacy.id);
+        verify(idp, never()).triggerActivation(eq(legacy.id), any());
+    }
+
+    @Test
+    void approvedUserCreationWritesActorTargetAndExactRoleAudit() throws Exception {
+        Person pending = new Person();
+        pending.id = UUID.randomUUID();
+        pending.tenantId = TENANT;
+        pending.username = "ada.maker";
+        pending.status = "PENDING";
+        when(persons.findById(pending.id)).thenReturn(Optional.of(pending));
+        when(persons.saveAndFlush(any(Person.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        UUID checkerId = UUID.randomUUID();
+        String payload = new ObjectMapper().writeValueAsString(java.util.Map.of(
+            "roleIds", List.of(userRole.id.toString()), "checker", false));
+
+        svc.applyCreate(pending.id, payload, checkerId, "approved");
+
+        verify(provisioning).assignRole(pending.id, userRole.id);
+        verify(userManagementAudit).record(TENANT, checkerId, pending.id, "ada.maker", "TENANT_ADMIN", "USER_CREATE");
+    }
+
+    @Test
+    void assigningTheBuiltInCheckerRoleDesignatesTheUserAsChecker() throws Exception {
+        Role checkerRole = new Role();
+        checkerRole.id = UUID.randomUUID();
+        checkerRole.tenantId = TENANT;
+        checkerRole.key = "TENANT_CHECKER";
+        checkerRole.name = "Tenant Checker";
+        checkerRole.scope = "TENANT";
+        Person pending = new Person();
+        pending.id = UUID.randomUUID();
+        pending.tenantId = TENANT;
+        pending.username = "carl.checker";
+        pending.status = "PENDING";
+        when(roles.findByTenantId(TENANT)).thenReturn(List.of(checkerRole));
+        when(persons.findById(pending.id)).thenReturn(Optional.of(pending));
+        when(persons.saveAndFlush(any(Person.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        String payload = new ObjectMapper().writeValueAsString(java.util.Map.of(
+            "roleIds", List.of(checkerRole.id.toString()), "checker", false));
+
+        svc.applyCreate(pending.id, payload, UUID.randomUUID(), "approved");
+
+        assertThat(pending.isChecker).isTrue();
+        verify(provisioning).assignRole(pending.id, checkerRole.id);
     }
 
     @Test

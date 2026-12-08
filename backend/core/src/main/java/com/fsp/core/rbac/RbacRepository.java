@@ -27,8 +27,12 @@ public interface RbacRepository extends JpaRepository<UserRole, UserRoleId> {
     @Query("select rp.permissionKey from RolePermission rp where rp.roleId = :roleId")
     List<String> permissionKeysForRole(@Param("roleId") UUID roleId);
 
+
     @Query("select count(rp) > 0 from RolePermission rp where rp.roleId = :roleId and rp.permissionKey = :permissionKey")
     boolean existsRolePermission(@Param("roleId") UUID roleId, @Param("permissionKey") String permissionKey);
+
+    @Query("select rp.roleId, rp.permissionKey from RolePermission rp where rp.roleId in :roleIds")
+    List<Object[]> permissionKeysForRoles(@Param("roleIds") java.util.Collection<UUID> roleIds);
 
     // F-12: the ACTIVE persons of a tenant holding a permission — notification eligibility
     // (checker-plane recipients of an approval open). Same-tenant scope in Phase-0;

@@ -11,6 +11,11 @@ export interface UserFormProps {
   mode: 'create' | 'edit';
   user?: UserRow;
   roles: RoleOption[] | undefined;
+  roleSearch: string;
+  rolesHaveNext: boolean;
+  rolesLoadingMore: boolean;
+  onRoleSearch: (q: string) => void;
+  onLoadMoreRoles: () => void;
   rolesLoading: boolean;
   /** set when roles cannot be changed here (e.g. editing yourself) */
   rolesLockedReason?: string;
@@ -41,9 +46,24 @@ function initialValues(user?: UserRow): UserFormValues {
  * server rejections land on the field they concern, anything else as a form-level alert.
  */
 export function UserForm({
-  mode, user, roles, rolesLoading, rolesLockedReason, busy, problem, onSubmit, onCancel, onDirtyChange, onReload,
+  mode, user, roles, roleSearch, rolesHaveNext, rolesLoadingMore, onRoleSearch, onLoadMoreRoles, rolesLoading, rolesLockedReason,
+  busy, problem, onSubmit, onCancel, onDirtyChange, onReload,
 }: UserFormProps) {
   const initial = useMemo(() => initialValues(user), [user]);
+  const roleOptions = useMemo(() => {
+    const options = new Map((roles ?? []).map((role) => [role.id, role]));
+    for (const role of user?.roles ?? []) {
+      if (!options.has(role.id)) {
+        options.set(role.id, {
+          ...role,
+          scope: 'TENANT',
+          permissionCount: 0,
+          assignable: false,
+        });
+      }
+    }
+    return [...options.values()];
+  }, [roles, user]);
   const [values, setValues] = useState<UserFormValues>(initial);
   const [errors, setErrors] = useState<Errors>({});
   const dirty = JSON.stringify(values) !== JSON.stringify(initial);
@@ -165,10 +185,19 @@ export function UserForm({
         )}
 
         <RolePicker
-          options={roles}
+          options={roleOptions}
+          search={roleSearch}
+          hasNext={rolesHaveNext}
+          loadingMore={rolesLoadingMore}
+          onSearch={onRoleSearch}
+          onLoadMore={onLoadMoreRoles}
           loading={rolesLoading}
           selected={values.roleIds}
-          onChange={(next) => set('roleIds', next)}
+          onChange={(next) => {
+            set('roleIds', next);
+            const checkerRole = roleOptions.find((role) => role.key === 'TENANT_CHECKER');
+            if (checkerRole) set('checker', next.includes(checkerRole.id));
+          }}
           lockedReason={rolesLockedReason}
           error={errors.roleIds}
         />

@@ -10,7 +10,6 @@ public final class BffDtos {
                               String tenantName, String tenantType, String tenantSubType,
                               String tenantStatus, boolean applicant, java.util.List<String> roles) {}
 
-    public record LoginRequest(String username, String password) {}
 
     /** idleTimeoutSeconds: sign out after this much user inactivity; sessionEndsAt: absolute end (ISO-8601). */
     public record SessionResponse(boolean authenticated, SessionUser user, Integer idleTimeoutSeconds, String sessionEndsAt) {}

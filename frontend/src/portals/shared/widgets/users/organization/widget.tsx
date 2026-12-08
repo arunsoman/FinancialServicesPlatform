@@ -103,8 +103,15 @@ export function UsersOrganization(props: WidgetRuntimeProps<UsersOrganizationCon
   );
   const list = useUserList(port, orgId, listQuery);
   const formOpen = !readOnly && (openId === 'new' || editing);
-  const roles = useRoleOptions(port, orgId, formOpen);
+  const [roleSearch, setRoleSearch] = useState('');
+  const debouncedRoleSearch = useDebounced(roleSearch.trim(), SEARCH_DEBOUNCE_MS);
+  const roles = useRoleOptions(port, orgId, formOpen, debouncedRoleSearch);
+  const roleOptions = useMemo(() => roles.data?.pages.flatMap((page) => page.items) ?? [], [roles.data]);
   const cmd = useUserCommand(port, orgId);
+
+  useEffect(() => {
+    if (!formOpen) setRoleSearch('');
+  }, [formOpen]);
 
   const [notice, setNotice] = useState<Notice | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -341,7 +348,12 @@ export function UsersOrganization(props: WidgetRuntimeProps<UsersOrganizationCon
             <UserForm
               key="new"
               mode="create"
-              roles={roles.data}
+              roles={roleOptions}
+              roleSearch={roleSearch}
+              rolesHaveNext={roles.hasNextPage ?? false}
+              rolesLoadingMore={roles.isFetchingNextPage}
+              onRoleSearch={setRoleSearch}
+              onLoadMoreRoles={() => void roles.fetchNextPage()}
               rolesLoading={roles.isPending}
               busy={cmd.isPending}
               problem={drawerProblem}
@@ -363,7 +375,12 @@ export function UsersOrganization(props: WidgetRuntimeProps<UsersOrganizationCon
               key={`${openUser.id}:${openUser.version}`}
               mode="edit"
               user={openUser}
-              roles={roles.data}
+              roles={roleOptions}
+              roleSearch={roleSearch}
+              rolesHaveNext={roles.hasNextPage ?? false}
+              rolesLoadingMore={roles.isFetchingNextPage}
+              onRoleSearch={setRoleSearch}
+              onLoadMoreRoles={() => void roles.fetchNextPage()}
               rolesLoading={roles.isPending}
               rolesLockedReason={openUser.id === meId ? 'You can’t change your own roles — ask another administrator.' : undefined}
               busy={cmd.isPending}

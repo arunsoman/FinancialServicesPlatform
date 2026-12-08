@@ -72,28 +72,25 @@ public class IdpTokenService {
         return PkiKeyResolver.resolve(configured, "idp-signing.pem");
     }
 
-    public IdpDtos.TokenResponse grantPassword(IdpDtos.TokenGrant grant) {
-        if (grant.grantType() == null || !grant.grantType().equals("password")) {
-            throw new IdpProblemException(new IdpDtos.IdpProblem(
-                "UNSUPPORTED_GRANT", "grant_type must be 'password' in the native slice", 400));
-        }
-        if (grant.username() == null || grant.username().isBlank()
-            || grant.password() == null || grant.password().isEmpty()) {
+    /** Hosted IdP form credential check. This does not issue a token or implement an OAuth grant. */
+    public PPerson authenticateHostedLogin(String username, String password, String otp) {
+        if (username == null || username.isBlank() || password == null || password.isEmpty()) {
             throw new IdpProblemException(new IdpDtos.IdpProblem(
                 "INVALID_REQUEST", "username and password are required", 400));
         }
 
-        PPerson person = persons.findByUsername(grant.username()).orElse(null);
-        throttle.check(grant.username());
-        if (person == null || !bcrypt.matches(grant.password(), person.passwordHash)) {
-            throttle.failure(grant.username());
-            log.warn("idp_login_failed username={} reason=invalid_credentials", grant.username());
+        PPerson person = persons.findByUsername(username).orElse(null);
+        throttle.check(username);
+        if (person == null || !bcrypt.matches(password, person.passwordHash)) {
+            throttle.failure(username);
+            if (person != null) auth.recordFailedLogin(person.id, person.tenantId);
+            log.warn("idp_login_failed personId={} reason=auth_rejected", person == null ? "unknown" : person.id);
             throw new IdpProblemException(new IdpDtos.IdpProblem(
                 "INVALID_CREDENTIALS", "Invalid username or password", 401));
         }
         // status gates first — the throttle only clears on FULL sign-in success
         if (!"ACTIVE".equals(person.status)) {
-            log.warn("idp_login_failed username={} reason=person_inactive", grant.username());
+            log.warn("idp_login_failed personId={} reason=person_inactive", person.id);
             throw new IdpProblemException(new IdpDtos.IdpProblem(
                 "PERSON_INACTIVE", "Account is not active", 403));
         }
@@ -101,16 +98,14 @@ public class IdpTokenService {
         // Unreachable with a correct password in practice (born with a random secret) — the
         // explicit gate keeps it true even if a password were ever set another way.
         if (person.primaryContact != null && person.contactVerifiedAt == null) {
-            log.warn("idp_login_failed username={} reason=activation_pending", grant.username());
+            log.warn("idp_login_failed personId={} reason=activation_pending", person.id);
             throw new IdpProblemException(new IdpDtos.IdpProblem(
                 "ACTIVATION_PENDING", "Activate your account from the link or code we sent you", 403));
         }
-        throttle.success(grant.username());
         // F-8: persons born with the bootstrap password must set their own at first
-        // sign-in — the hosted surface (authorize callback) intercepts this code and
-        // renders the change page; a direct token grant simply gets the 403.
+        // sign-in — the hosted surface intercepts this code and renders the change page.
         if (person.mustChangePassword) {
-            log.info("idp_password_change_required username={}", grant.username());
+            log.info("idp_first_login_update_required personId={}", person.id);
             throw new IdpProblemException(new IdpDtos.IdpProblem(
                 "PASSWORD_CHANGE_REQUIRED", "Choose your own password to continue", 403));
         }
@@ -119,16 +114,14 @@ public class IdpTokenService {
             .orElseThrow(() -> new IdpProblemException(new IdpDtos.IdpProblem(
                 "TENANT_MISSING", "Identity is not linked to a tenant", 409)));
         if ("SUSPENDED".equals(tenant.status) || "TERMINATED".equals(tenant.status)) {
-            log.warn("idp_login_failed username={} reason=tenant_status status={}",
-                grant.username(), tenant.status);
+            log.warn("idp_login_failed personId={} reason=tenant_status status={}", person.id, tenant.status);
             throw new IdpProblemException(new IdpDtos.IdpProblem(
                 "TENANT_INACTIVE", "Tenant is " + tenant.status, 403));
         }
 
         String provider = configs.findByTenantId(tenant.id).map(c -> c.provider).orElse("FSP_NATIVE");
         if ("THIRD_PARTY".equals(provider)) {
-            log.warn("idp_login_failed username={} reason=federation_pending tenant={}",
-                grant.username(), tenant.id);
+            log.warn("idp_login_failed personId={} reason=federation_pending tenant={}", person.id, tenant.id);
             throw new IdpProblemException(new IdpDtos.IdpProblem(
                 "IDP_EXTERNAL_FEDERATION_PENDING",
                 "Tenant uses a third-party IdP; federated login arrives with the FAPI2 slice", 503));
@@ -136,22 +129,10 @@ public class IdpTokenService {
 
         // V30 MFA: a person with an enrolled second factor must pass the channel OTP step here —
         // the code itself arrives through the notification EMAIL/SMS transports (chapter 02 §7).
-        auth.requireSecondFactor(person.id, grant.otp());
-
-        List<String> roles = roleKeys(person.id);
-        Instant now = Instant.now();
-        String clientId = grant.clientId() == null || grant.clientId().isBlank()
-            ? "fsp-confidence-client" : grant.clientId();
-        String token = jwt.sign(new JwtService.Claims(
-            person.id.toString(), tenant.id.toString(), person.username, clientId,
-            roles, now, now.plusSeconds(ttlSeconds), JwtService.DEFAULT_AUDIENCE), clientId, JwtService.DEFAULT_AUDIENCE);
-
-        IdpDtos.TokenClaims claims = new IdpDtos.TokenClaims(
-            person.id.toString(), person.username, person.fullName, tenant.id.toString(),
-            tenant.legalName, tenant.type, roles);
-        log.info("idp_token_issued username={} tenant={} roles={} expiresIn={}",
-            grant.username(), tenant.id, roles.size(), ttlSeconds);
-        return new IdpDtos.TokenResponse(token, "Bearer", ttlSeconds, claims);
+        auth.requireSecondFactor(person.id, otp);
+        throttle.success(username);
+        log.info("idp_hosted_login_succeeded personId={} tenant={}", person.id, tenant.id);
+        return person;
     }
 
     /** Self-service MFA surface (V30): resolve the caller from its own bearer token —
@@ -279,8 +260,8 @@ public class IdpTokenService {
             tenant.legalName, tenant.type, roles);
         // 6. Refresh token (FAPI 2.0): bound to this client and this DPoP key, never rotated
         String refreshToken = refreshTokens.issue(person.id, tenant.id, clientId, jkt, props.getRefreshTokenTtlSeconds());
-        log.info("idp_token_exchanged username={} tenant={} clientId={} jkt={} expiresIn={} refreshTtl={}",
-            person.username, tenant.id, clientId, jkt, ttlSeconds, props.getRefreshTokenTtlSeconds());
+        log.info("idp_authorization_exchanged personId={} tenantId={} clientId={} expiresIn={} refreshTtl={}",
+            person.id, tenant.id, clientId, ttlSeconds, props.getRefreshTokenTtlSeconds());
         return new IdpDtos.TokenResponse(token, "DPoP", ttlSeconds, claims, refreshToken);
     }
 
@@ -332,8 +313,8 @@ public class IdpTokenService {
         IdpDtos.TokenClaims claims = new IdpDtos.TokenClaims(
             person.id.toString(), person.username, person.fullName, tenant.id.toString(),
             tenant.legalName, tenant.type, roles);
-        log.info("idp_token_refreshed username={} tenant={} clientId={} jkt={} expiresIn={}",
-            person.username, tenant.id, clientId, jkt, ttlSeconds);
+        log.info("idp_authorization_refreshed personId={} tenantId={} clientId={} expiresIn={}",
+            person.id, tenant.id, clientId, ttlSeconds);
         return new IdpDtos.TokenResponse(token, "DPoP", ttlSeconds, claims, null);
     }
 
@@ -393,7 +374,7 @@ public class IdpTokenService {
             // Validate htu (HTTP URI)
             String htu = payload.path("htu").asText();
             if (!expectedHtu.equals(htu)) {
-                log.warn("dpop_htu_mismatch expected={} actual={}", expectedHtu, htu);
+                log.warn("dpop_htu_mismatch");
                 return null;
             }
 
@@ -449,7 +430,7 @@ public class IdpTokenService {
 
             return jkt;
         } catch (Exception e) {
-            log.warn("dpop_validation_error", e);
+            log.warn("dpop_validation_error errorType={}", e.getClass().getSimpleName());
             return null;
         }
     }
@@ -543,8 +524,8 @@ public class IdpTokenService {
 
         IdpDtos.TokenClaims claims = new IdpDtos.TokenClaims(
             "client:" + grant.clientId(), null, null, ownerTenantId.toString(), null, null, List.of());
-        log.info("idp_client_credentials clientId={} tenant={} jkt={} expiresIn={}",
-            grant.clientId(), ownerTenantId, jkt, ttl);
+        log.info("idp_client_credentials clientId={} tenantId={} expiresIn={}",
+            grant.clientId(), ownerTenantId, ttl);
         return new IdpDtos.TokenResponse(token, "DPoP", ttl, claims);
     }
 

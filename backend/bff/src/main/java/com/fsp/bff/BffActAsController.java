@@ -90,8 +90,8 @@ public class BffActAsController {
         // One live act-as session per BFF session; core already ends the person's previous
         // row on a new start — the BFF cache must never lag behind that.
         sessionOf(request).setAttribute(SESSION_ACT_AS, view.path("sessionId").asText());
-        log.info("bff_act_as_started username={} targetTenantId={} sessionId={}",
-            user.username(), view.path("targetTenantId").asText(), view.path("sessionId").asText());
+        log.info("bff_act_as_started personId={} targetTenantId={}",
+            user.userId(), view.path("targetTenantId").asText());
         return ResponseEntity.ok(wrap(view, true));
     }
 
@@ -143,14 +143,14 @@ public class BffActAsController {
                 try {
                     spec.header("DPoP", idp.createDPoPProofForApi(dpopKey, url, method.name()));
                 } catch (Exception e) {
-                    log.warn("bff_act_as_dpop_proof_failed path={} detail={}", path, e.getMessage());
+                    log.warn("bff_act_as_dpop_proof_failed errorType={}", e.getClass().getSimpleName());
                 }
             }
             ResponseEntity<String> res = (body == null ? spec : spec.body(body))
                 .exchange((req, res2) -> new ResponseEntity<>(new String(res2.getBody().readAllBytes(), StandardCharsets.UTF_8), res2.getStatusCode()));
             return new Upstream(res.getStatusCode().value(), res.getBody());
         } catch (RestClientException e) {
-            log.warn("bff_act_as_upstream_failed path={} detail={}", path, e.getMessage());
+            log.warn("bff_act_as_upstream_failed errorType={}", e.getClass().getSimpleName());
             return new Upstream(502, null);
         }
     }

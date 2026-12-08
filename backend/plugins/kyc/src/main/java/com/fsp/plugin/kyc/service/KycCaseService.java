@@ -171,7 +171,7 @@ public class KycCaseService {
             .toList();
 
         List<KycDtos.UboView> ubos = uboRepository.findByCaseIdOrderByPersonNoAsc(c.id).stream()
-            .map(u -> new KycDtos.UboView(u.id, u.personNo, u.fullName, u.idDocType, mask(u.idNumber),
+            .map(u -> new KycDtos.UboView(u.id, u.personNo, u.fullName, u.phone, u.email, u.idDocType, mask(u.idNumber),
                 u.ownershipPct, u.isPep)).toList();
 
         List<KycDtos.BankAccountView> banks = bankRepository.findByCaseIdOrderByCreatedAtAsc(c.id).stream()
@@ -199,7 +199,7 @@ public class KycCaseService {
             c.operationalCity, c.operationalRegion, c.operationalPostal,
             c.riskRating, c.nextReviewDate, c.approvalId, c.approvalRev,
             c.makerPersonId, c.makerName, c.checkerPersonId, c.submittedAt, c.createdAt, c.updatedAt, c.version,
-            isStalled(c), true, canDecide, blockedReason, checks, ubos, banks,
+            isStalled(c), !KycCase.KIND_CUSTOMER.equals(c.caseKind), canDecide, blockedReason, checks, ubos, banks,
             c.caseKind, customerView(c)
         );
     }
@@ -303,6 +303,7 @@ public class KycCaseService {
         List<String> oldIds = uboRepository.findByCaseIdOrderByPersonNoAsc(c.id).stream().map(u -> u.idNumber).toList();
         List<String> oldAccounts = bankRepository.findByCaseIdOrderByCreatedAtAsc(c.id).stream().map(b -> b.accountNumber).toList();
         if (req.ubos() != null) {
+            validateUboContacts(req.ubos());
             uboRepository.deleteByCaseId(c.id);
             saveUbosFromUpdate(c, req, oldIds);
         }
@@ -357,14 +358,65 @@ public class KycCaseService {
         NamibiaRules.requireNonBlank(req.registeredAddress(), "KYC_ADDRESS", "registeredAddress is required");
         NamibiaRules.requireNonBlank(req.registeredCity(), "KYC_ADDRESS", "registeredCity is required");
         NamibiaRules.requireNonBlank(req.registeredCountry(), "KYC_ADDRESS", "registeredCountry is required");
+        validateInviteeContact(req.admin(), "admin");
+        validateInviteeContact(req.checker(), "checker");
         if (req.ubos() == null || req.ubos().isEmpty()) {
             throw new ApiProblemException("KYC_UBOS_REQUIRED", "At least one beneficial owner is required", 400);
+        }
+        validateUboContacts(req.ubos());
+        KycDtos.UboRequest primaryUbo = req.ubos().get(0);
+        if ((req.admin() != null && sameEmail(primaryUbo.email(), req.admin().email()))
+            || (req.checker() != null && sameEmail(primaryUbo.email(), req.checker().email()))) {
+            throw new ApiProblemException("UBO_EMAIL_CONFLICT",
+                "The first beneficial owner's login email must be different from the administrator and checker emails", 400);
         }
         NamibiaRules.requireUboThreshold(
             req.ubos().stream().map(KycDtos.UboRequest::ownershipPct).toList());
         if (req.bankAccounts() != null) {
             req.bankAccounts().forEach(b -> NamibiaRules.requireBranchCode(b.branchCode()));
         }
+    }
+
+    private static void validateUboContacts(List<KycDtos.UboRequest> ubos) {
+        for (int i = 0; i < ubos.size(); i++) {
+            KycDtos.UboRequest ubo = ubos.get(i);
+            String email = ubo == null ? null : ubo.email();
+            String phone = ubo == null ? null : ubo.phone();
+            String compactPhone = phone == null ? "" : phone.replaceAll("[\\s()\\-.]", "");
+            if (compactPhone.startsWith("00")) compactPhone = "+" + compactPhone.substring(2);
+            boolean validEmail = email != null && email.equals(email.trim()) && email.length() <= 254
+                && email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+            boolean validPhone = compactPhone.matches("^\\+[1-9]\\d{7,14}$");
+            if (!validEmail || !validPhone) {
+                throw new ApiProblemException("UBO_CONTACT_INVALID",
+                    "Beneficial owner " + (i + 1) + " needs a valid email and international phone number", 400);
+            }
+        }
+    }
+
+    private static void validateInviteeContact(KycDtos.ContactRequest contact, String field) {
+        if (contact == null) {
+            throw new ApiProblemException("CONTACT_REQUIRED", field + " contact is required", 400);
+        }
+        String email = contact.email();
+        String phone = contact.phone();
+        boolean validEmail = email != null && !email.isBlank() && email.equals(email.trim())
+            && email.length() <= 254 && email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+        String compactPhone = phone == null ? "" : phone.replaceAll("[\\s()\\-.]", "");
+        if (compactPhone.startsWith("00")) compactPhone = "+" + compactPhone.substring(2);
+        boolean validPhone = compactPhone.matches("^\\+[1-9]\\d{7,14}$");
+        String primary = contact.primaryContact() == null || contact.primaryContact().isBlank()
+            ? (validEmail ? "EMAIL" : "PHONE") : contact.primaryContact().trim().toUpperCase(java.util.Locale.ROOT);
+        if (!("EMAIL".equals(primary) || "PHONE".equals(primary))
+            || (email != null && !email.isBlank() && !validEmail)
+            || (phone != null && !phone.isBlank() && !validPhone)
+            || ("EMAIL".equals(primary) && !validEmail) || ("PHONE".equals(primary) && !validPhone)) {
+            throw new ApiProblemException("CONTACT_INVALID", field + " contact needs a valid primary email or phone", 400);
+        }
+    }
+
+    private static boolean sameEmail(String first, String second) {
+        return first != null && second != null && first.trim().equalsIgnoreCase(second.trim());
     }
 
     private void saveUbos(KycCase c, KycDtos.CreateCaseRequest req) {
@@ -503,7 +555,8 @@ public class KycCaseService {
         if (!KycCase.KIND_CUSTOMER.equals(c.caseKind)) return null;
         return new KycDtos.CustomerView(c.subjectPersonId, c.firstName, c.lastName, c.gender, c.dateOfBirth,
             maskEmail(c.email), mask(c.phone), c.primaryContact, c.contactVerifiedAt != null,
-            c.contactVerifiedAt, c.activationSentAt);
+            c.contactVerifiedAt, c.activationSentAt, c.customerIdType, c.customerIdNumber,
+            c.customerIdExpiryDate);
     }
 
     /** j•••@example.com — enough for staff to recognise, not to harvest. */

@@ -33,7 +33,7 @@ Two new services, both fully isolated (plugin-platform rules for process/schema/
 > defaults, tax_rate_bucket, emi_outbox) · `psp/.../db/migration/V1__psp_schema.sql`
 > (bank_connector §3.4.3 row shape, merchant, clearing_position, merchant_payable,
 > settlement_batch, statement_ingest hash-claim-once, psp_outbox). Dev `init-dbs.sql` creates
-> `fsp_psp` / `fsp_emi` DBs + roles. Core's next free migration stays V32.
+> `fsp_psp` / `fsp_emi` DBs + roles. Core's next free migration is V48.
 >
 > **Stage 2 LANDED (2026-11-21):** emi-service owns the wallet ENGINE — `EmiTbService`
 > (wallet = CREDIT_BOUND liability account, float = DEBIT_BOUND mirror, book from config),

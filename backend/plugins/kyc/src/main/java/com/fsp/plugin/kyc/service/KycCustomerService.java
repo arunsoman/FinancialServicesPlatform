@@ -14,11 +14,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -39,6 +41,11 @@ import java.util.UUID;
 @Slf4j
 @Service
 public class KycCustomerService {
+
+    private static final Set<String> CUSTOMER_FIELD_REJECTIONS = Set.of(
+        "CUSTOMER_FIELDS", "CUSTOMER_EMAIL_TAKEN", "CUSTOMER_PHONE_TAKEN", "CUSTOMER_CONTACT_TAKEN",
+        "EMAIL_INVALID", "PHONE_INVALID", "PRIMARY_CONTACT_INVALID", "CONTACT_REQUIRED",
+        "USERNAME_INVALID", "USERNAME_TAKEN");
 
     private final KycCaseRepository cases;
     private final KycCaseService caseService;
@@ -84,6 +91,9 @@ public class KycCustomerService {
             c.lastName = v.lastName();
             c.gender = v.gender();
             c.dateOfBirth = v.dateOfBirth();
+            c.customerIdType = v.idType();
+            c.customerIdNumber = v.idNumber();
+            c.customerIdExpiryDate = v.idExpiryDate();
             c.email = v.email();
             c.phone = v.phone();
             c.primaryContact = v.primaryContact();
@@ -130,7 +140,20 @@ public class KycCustomerService {
         body.put("email", v.email());
         body.put("phone", v.phone());
         body.put("primaryContact", v.primaryContact());
-        Map<String, Object> person = core.createCustomer(ownerTenantId, body, actorAssertion, "kyc-customer-" + caseId);
+        Map<String, Object> person;
+        try {
+            person = core.createCustomer(ownerTenantId, body, actorAssertion, "kyc-customer-" + caseId);
+        } catch (ApiProblemException e) {
+            if (CUSTOMER_FIELD_REJECTIONS.contains(e.getCode())) {
+                tx.executeWithoutResult(s -> {
+                    cases.deleteById(caseId);
+                    idempotency.findByPersonIdAndRequestKey(makerPersonId, idempotencyKey)
+                        .ifPresent(idempotency::delete);
+                });
+                log.warn("kyc_customer_registration_validation_rejected caseId={} code={}", caseId, e.getCode());
+            }
+            throw e;
+        }
         UUID personId = UUID.fromString(String.valueOf(person.get("personId")));
         tx.executeWithoutResult(s -> {
             KycCase c = cases.findById(caseId).orElseThrow();
@@ -288,7 +311,8 @@ public class KycCustomerService {
 
     /** postal == null: the postal address is the residential address. */
     record Validated(String firstName, String lastName, String gender, LocalDate dateOfBirth,
-                     String email, String phone, String primaryContact, Address residential, Address postal) {}
+                     String idType, String idNumber, LocalDate idExpiryDate, String email, String phone,
+                     String primaryContact, Address residential, Address postal) {}
 
     static Validated validate(KycDtos.CreateCustomerRequest req) {
         if (req == null) throw new ApiProblemException("KYC_VALIDATION", "Request body required", 400);
@@ -304,6 +328,17 @@ public class KycCustomerService {
         if (dob == null) errors.put("dateOfBirth", "Date of birth is required");
         else if (!dob.isBefore(LocalDate.now())) errors.put("dateOfBirth", "Date of birth must be in the past");
         else if (dob.isBefore(LocalDate.now().minusYears(120))) errors.put("dateOfBirth", "Check the date of birth");
+        String idType = req.idType();
+        if (idType == null || idType.isBlank()) errors.put("idType", "Choose an ID type");
+        else if (!KycMasterService.isValid("DOC_TYPE", idType)) errors.put("idType", "Choose a valid ID type");
+        String idNumber = req.idNumber();
+        if (idNumber == null || idNumber.isBlank()) errors.put("idNumber", "ID number is required");
+        else if (idNumber.length() > 100) errors.put("idNumber", "ID number is too long");
+        LocalDate idExpiryDate = req.idExpiryDate();
+        if (idExpiryDate == null) errors.put("idExpiryDate", "ID expiry date is required");
+        else if (!idExpiryDate.isAfter(LocalDate.now(ZoneOffset.UTC))) {
+            errors.put("idExpiryDate", "idExpiryDate must be a future date");
+        }
         String email = trim(req.email());
         if (email != null) {
             email = email.toLowerCase(Locale.ROOT);
@@ -333,9 +368,13 @@ public class KycCustomerService {
         boolean postalSame = req.postalSameAsResidential() == null || req.postalSameAsResidential();
         Address postal = postalSame ? null : address(req.postalAddress(), "postalAddress", "postal", errors);
         if (!errors.isEmpty()) {
+            if (errors.size() == 1 && errors.containsKey("idExpiryDate")) {
+                throw new ApiProblemException("CUSTOMER_ID_EXPIRY", errors.get("idExpiryDate"), 400);
+            }
             throw new ApiProblemException("KYC_VALIDATION", String.join("; ", errors.values()), 400);
         }
-        return new Validated(first, last, req.gender(), dob, email, phone, primary, residential, postal);
+        return new Validated(first, last, req.gender(), dob, idType, idNumber, idExpiryDate,
+            email, phone, primary, residential, postal);
     }
 
     /** Street + town required, region from the master list, postal code optional (≤ 10). */

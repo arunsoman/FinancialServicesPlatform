@@ -256,9 +256,6 @@ public class IdpController {
                                            @RequestParam("username") String username,
                                            @RequestParam("password") String password,
                                            jakarta.servlet.http.HttpServletResponse response) {
-        // In a real implementation, this would be after the user authenticates at the hosted sign-in page
-        // For Phase-0, we simulate by accepting username/password here (but this should be a full-page IdP form)
-        
         // 1. Consume PAR request
         ParService.ParRequestData parData = parService.consumeParRequest(requestUri);
         if (parData == null) {
@@ -268,16 +265,11 @@ public class IdpController {
         // The password-change / MFA steps rendered below post here, then 302 to the client
         allowFormRedirectTo(response, parData);
 
-        // 2. Authenticate user (in real flow, this happens at IdP hosted page)
-        // For now, delegate to token service password grant to validate credentials
-        IdpDtos.TokenGrant grant = new IdpDtos.TokenGrant("password", username, password, parData.clientId(), null);
         try {
-            IdpDtos.TokenResponse tokenResp = tokenService.grantPassword(grant);
-            
+            PPerson person = tokenService.authenticateHostedLogin(username, password, null);
+
             // 3. Store auth code linked to this user
-            String authCode = parService.storeAuthCode(parData, 
-                UUID.fromString(tokenResp.claims().userId()), 
-                UUID.fromString(tokenResp.claims().tenantId()));
+            String authCode = parService.storeAuthCode(parData, person.id, person.tenantId);
             
             // 4. Redirect back to client's redirect_uri with code + the client's OWN state + iss
             StringBuilder redirectUri = new StringBuilder(parData.redirectUri())
@@ -286,7 +278,7 @@ public class IdpController {
                 redirectUri.append("&state=").append(URLEncoder.encode(parData.state(), StandardCharsets.UTF_8));
             }
             redirectUri.append("&iss=").append(URLEncoder.encode(props.getIssuer(), StandardCharsets.UTF_8));
-            log.info("idp_authorize_succeeded clientId={} username={}", parData.clientId(), username);
+            log.info("idp_authorize_succeeded clientId={} personId={}", parData.clientId(), person.id);
             return new RedirectView(redirectUri.toString());
         } catch (IdpProblemException e) {
             // F-8: first sign-in with the bootstrap password → the person sets their own
@@ -295,7 +287,7 @@ public class IdpController {
                 PPerson person = persons.findByUsername(username).orElse(null);
                 if (person != null) {
                     String ticket = parService.storePasswordChangeTicket(username, person.id, person.tenantId, parData);
-                    log.info("idp_password_change_page username={} clientId={}", username, parData.clientId());
+                    log.info("idp_first_login_update_page personId={} clientId={}", person.id, parData.clientId());
                     return changePage(ticket, "");
                 }
             }
@@ -305,11 +297,11 @@ public class IdpController {
                 PPerson person = persons.findByUsername(username).orElse(null);
                 if (person != null) {
                     String ticket = parService.storeMfaTicket(username, person.id, person.tenantId, parData);
-                    log.info("idp_mfa_page username={} clientId={}", username, parData.clientId());
+                    log.info("idp_mfa_page personId={} clientId={}", person.id, parData.clientId());
                     return mfaPage(ticket, "");
                 }
             }
-            // Business rejection (grantPassword already logged the credential detail); map to a page code
+            // Business rejection; map to a non-enumerating hosted-page error.
             String code = switch (e.problem().code()) {
                 case "INVALID_CREDENTIALS", "INVALID_REQUEST" -> "authentication_failed";
                 case "PERSON_INACTIVE" -> "account_inactive";
@@ -319,11 +311,12 @@ public class IdpController {
                 case "IDP_EXTERNAL_FEDERATION_PENDING" -> "federation_pending";
                 default -> "authentication_failed";
             };
-            log.warn("idp_authorize_failed clientId={} username={} problem={} status={}",
-                parData.clientId(), username, e.problem().code(), e.problem().status());
+            log.warn("idp_authorize_failed clientId={} problem={} status={}",
+                parData.clientId(), e.problem().code(), e.problem().status());
             return new RedirectView("/idp/error?code=" + code);
         } catch (RuntimeException e) {
-            log.error("idp_authorize_error clientId={} username={}", parData.clientId(), username, e);
+            log.error("idp_authorize_error clientId={} errorType={}",
+                parData.clientId(), e.getClass().getSimpleName());
             return new RedirectView("/idp/error?code=server_error");
         }
     }
@@ -416,31 +409,31 @@ public class IdpController {
         ParService.PasswordChangeTicket t = parService.peekPasswordChangeTicket(ticket);
         if (t == null) {
             // Unknown/expired (already consumed, or the user sat on the form > 10 min)
-            log.warn("idp_password_change_failed reason=ticket_invalid");
+            log.warn("idp_first_login_update_failed reason=ticket_invalid");
             return new RedirectView("/idp/error?code=request_uri_invalid");
         }
         allowFormRedirectTo(response, t.parData());
         if (newPassword == null || newPassword.length() < PW_MIN_LENGTH || newPassword.length() > PW_MAX_LENGTH) {
-            log.warn("idp_password_change_rejected username={} reason=policy_length", t.username());
+            log.warn("idp_first_login_update_rejected personId={} reason=policy_length", t.personId());
             return changePage(ticket, "Password must be %d–%d characters.".formatted(PW_MIN_LENGTH, PW_MAX_LENGTH));
         }
         if (!newPassword.equals(confirmPassword)) {
-            log.warn("idp_password_change_rejected username={} reason=confirmation_mismatch", t.username());
+            log.warn("idp_first_login_update_rejected personId={} reason=confirmation_mismatch", t.personId());
             return changePage(ticket, "The two passwords do not match.");
         }
         PPerson person = persons.findById(t.personId()).orElse(null);
         if (person == null) {
-            log.warn("idp_password_change_failed reason=person_missing username={}", t.username());
+            log.warn("idp_first_login_update_failed personId={} reason=person_missing", t.personId());
             return new RedirectView("/idp/error?code=account_inactive");
         }
         if (bcrypt.matches(newPassword, person.passwordHash)) {
-            log.warn("idp_password_change_rejected username={} reason=same_as_current", t.username());
+            log.warn("idp_first_login_update_rejected personId={} reason=same_as_current", t.personId());
             return changePage(ticket, "Choose a password you have not used here before.");
         }
         person.passwordHash = bcrypt.encode(newPassword);
         person.mustChangePassword = false;
         persons.save(person);
-        log.info("idp_password_changed personId={} username={}", person.id, t.username());
+        log.info("idp_first_login_updated personId={}", person.id);
 
         // Resume the parked sign-in: same PAR data, same client, same state
         String authCode = parService.storeAuthCode(t.parData(), person.id, person.tenantId);
@@ -451,7 +444,7 @@ public class IdpController {
         }
         redirectUri.append("&iss=").append(URLEncoder.encode(props.getIssuer(), StandardCharsets.UTF_8));
         parService.consumePasswordChangeTicket(ticket);
-        log.info("idp_authorize_resumed clientId={} username={}", t.parData().clientId(), t.username());
+        log.info("idp_authorize_resumed clientId={} personId={}", t.parData().clientId(), t.personId());
         return new RedirectView(redirectUri.toString());
     }
 
@@ -507,7 +500,7 @@ public class IdpController {
         try {
             auth.verifyLoginCode(t.personId(), otp == null ? "" : otp.trim());
         } catch (IdpProblemException e) {
-            log.warn("idp_mfa_verify_rejected username={} problem={}", t.username(), e.problem().code());
+            log.warn("idp_mfa_verify_rejected personId={} problem={}", t.personId(), e.problem().code());
             return mfaPage(ticket, "Code rejected. " + e.problem().detail());
         }
         String authCode = parService.storeAuthCode(t.parData(), t.personId(), t.tenantId());
@@ -518,7 +511,7 @@ public class IdpController {
         }
         redirectUri.append("&iss=").append(URLEncoder.encode(props.getIssuer(), StandardCharsets.UTF_8));
         parService.consumeMfaTicket(ticket);
-        log.info("idp_mfa_verified username={} clientId={}", t.username(), t.parData().clientId());
+        log.info("idp_mfa_verified personId={} clientId={}", t.personId(), t.parData().clientId());
         return new RedirectView(redirectUri.toString());
     }
 
@@ -578,7 +571,7 @@ public class IdpController {
         return ResponseEntity.noContent().build();
     }
 
-    // ========== Token Endpoint (ROPC - legacy + auth_code - FAPI 2.0) ==========
+    // ========== Token Endpoint (FAPI 2.0 grants only) ==========
 
     @PostMapping(value = "/token", consumes = MediaType.APPLICATION_JSON_VALUE,
         produces = MediaType.APPLICATION_JSON_VALUE)
@@ -596,16 +589,6 @@ public class IdpController {
                 body.get("scope")
             );
             return tokenService.grantClientCredentials(grant, dpopHeader);
-        } else if ("password".equals(grantType)) {
-            // Legacy ROPC (will be deprecated)
-            IdpDtos.TokenGrant grant = new IdpDtos.TokenGrant(
-                body.get("grant_type"),
-                body.get("username"),
-                body.get("password"),
-                body.get("client_id"),
-                body.get("otp")
-            );
-            return tokenService.grantPassword(grant);
         } else if ("authorization_code".equals(grantType)) {
             // FAPI 2.0: Authorization code flow with PKCE + DPoP + private_key_jwt
             IdpDtos.TokenExchangeRequest request = new IdpDtos.TokenExchangeRequest(
@@ -627,7 +610,7 @@ public class IdpController {
             return tokenService.refresh(body.get("refresh_token"), body.get("client_assertion"), dpopHeader);
         } else {
             throw new IdpProblemException(new IdpDtos.IdpProblem(
-                "UNSUPPORTED_GRANT", "grant_type must be 'authorization_code', 'refresh_token', 'client_credentials' or 'password'", 400));
+                "UNSUPPORTED_GRANT", "grant_type must be 'authorization_code', 'refresh_token' or 'client_credentials'", 400));
         }
     }
 
@@ -686,7 +669,7 @@ public class IdpController {
             "jwks_uri", "/idp/jwks",
             "pushed_authorization_request_endpoint", "/idp/par",
             "authorization_endpoint", "/idp/authorize",
-            "grant_types_supported", "authorization_code, refresh_token, password, client_credentials",
+            "grant_types_supported", "authorization_code, refresh_token, client_credentials",
             "revocation_endpoint", "/idp/revoke");
     }
 
@@ -695,12 +678,13 @@ public class IdpController {
     /** Internal hop from core (credential-gated): (re)send the person's activation. Always 204. */
     @PostMapping(value = "/internal/activation/{personId}")
     public ResponseEntity<Void> internalActivation(@PathVariable("personId") UUID personId,
-            @RequestHeader(value = "X-FSP-Internal-Credential", required = false) String credential) {
-        if (credential == null || !credential.equals(props.getInternalCredential())) {
-            log.warn("idp_internal_activation_refused reason=credential_invalid");
-            throw new IdpProblemException(new IdpDtos.IdpProblem(
-                "INTERNAL_CREDENTIAL_INVALID", "Internal credential required", 401));
-        }
+            @RequestHeader(value = "X-FSP-Internal-Credential", required = false) String credential,
+            @RequestHeader(value = "X-FSP-User-Id", required = false) String userId,
+            @RequestHeader(value = "X-FSP-Tenant-Id", required = false) String tenantId,
+            @RequestHeader(value = "X-FSP-Username", required = false) String username,
+            @RequestHeader(value = "X-FSP-Client-Id", required = false) String clientId,
+            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId) {
+        requireInternalCaller(credential, userId, tenantId, username, clientId, correlationId);
         try {
             activation.send(personId);
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
@@ -823,11 +807,13 @@ public class IdpController {
      *  the reset link to the person's email. Core never sees or touches the new password. */
     @PostMapping(value = "/internal/password-reset/{personId}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Void> internalPasswordReset(@PathVariable("personId") UUID personId,
-            @RequestHeader(value = "X-FSP-Internal-Credential", required = false) String credential) {
-        if (credential == null || !credential.equals(props.getInternalCredential())) {
-            throw new IdpProblemException(new IdpDtos.IdpProblem(
-                "INTERNAL_CREDENTIAL_INVALID", "Internal credential required", 401));
-        }
+            @RequestHeader(value = "X-FSP-Internal-Credential", required = false) String credential,
+            @RequestHeader(value = "X-FSP-User-Id", required = false) String userId,
+            @RequestHeader(value = "X-FSP-Tenant-Id", required = false) String tenantId,
+            @RequestHeader(value = "X-FSP-Username", required = false) String username,
+            @RequestHeader(value = "X-FSP-Client-Id", required = false) String clientId,
+            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId) {
+        requireInternalCaller(credential, userId, tenantId, username, clientId, correlationId);
         // Internal hop: core already validated person exists & belongs to the org.
         PPerson person = persons.findById(personId).orElse(null);
         if (person != null) {
@@ -835,6 +821,25 @@ public class IdpController {
             auth.requestPasswordReset(person.username);
         }
         return ResponseEntity.noContent().build();
+    }
+
+    private void requireInternalCaller(String credential, String userId, String tenantId,
+                                       String username, String clientId, String correlationId) {
+        if (credential == null || props.getInternalCredential() == null || props.getInternalCredential().isBlank()
+            || !java.security.MessageDigest.isEqual(credential.getBytes(StandardCharsets.UTF_8),
+                props.getInternalCredential().getBytes(StandardCharsets.UTF_8))) {
+            throw new IdpProblemException(new IdpDtos.IdpProblem(
+                "INTERNAL_CREDENTIAL_INVALID", "Internal credential required", 401));
+        }
+        try {
+            UUID.fromString(userId);
+            UUID.fromString(tenantId);
+            if (username == null || username.isBlank() || clientId == null || clientId.isBlank()
+                || correlationId == null || correlationId.isBlank()) throw new IllegalArgumentException();
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw new IdpProblemException(new IdpDtos.IdpProblem(
+                "INTERNAL_IDENTITY_INVALID", "Verified identity headers required", 401));
+        }
     }
 
     @PostMapping(value = "/internal/clients", consumes = MediaType.APPLICATION_JSON_VALUE,

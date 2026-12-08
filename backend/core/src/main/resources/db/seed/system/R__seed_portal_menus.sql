@@ -7,6 +7,8 @@
 --   * maker = platform-admin (system seed V2); no approval row;
 --   * portals read the published layout straight from core; nothing is signed.
 
+SET search_path TO common_operations, back_office, public;
+
 -- ===== widgets =====
 INSERT INTO ui_widgets (id, version, label, category, bundle, portals, requires, status, registered_by, bundle_sha256)
 VALUES ('approvals.queue', '1.0.0', 'Approvals', 'Operations', 'widgets/approvals-queue', '["admin","manufacturer","distributor","wholesaler","merchant"]', '["kyc.approve","kyc.reject","je.approve","user.manage","role.manage","plugin.manage","ui.layout.manage"]', 'ACTIVE', '00000000-0000-0000-0000-000000000201', NULL)
@@ -1996,4 +1998,5 @@ ON CONFLICT (portal) WHERE status = 'PUBLISHED' DO UPDATE
       maker_id = EXCLUDED.maker_id, published_approval_id = NULL,
       version_num = ui_layouts.version_num + 1, updated_at = now()
 WHERE ui_layouts.layout_json::jsonb IS DISTINCT FROM EXCLUDED.layout_json::jsonb;
+
 

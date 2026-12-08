@@ -78,6 +78,12 @@ public class KycCase {
     public String gender;
     @Column(name = "date_of_birth")
     public LocalDate dateOfBirth;
+    @Column(name = "customer_id_type")
+    public String customerIdType;
+    @Column(name = "customer_id_number")
+    public String customerIdNumber;
+    @Column(name = "customer_id_expiry_date")
+    public LocalDate customerIdExpiryDate;
     public String phone;
     public String email;
     @Column(name = "primary_contact")

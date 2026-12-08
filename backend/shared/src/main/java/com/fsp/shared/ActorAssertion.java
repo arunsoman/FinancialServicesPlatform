@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 /**
@@ -51,8 +52,17 @@ public final class ActorAssertion {
     private final Function<String, JsonNode> keyResolver;
     private final int maxUses;
 
-    /** jti -> uses so far (pruned after expiry). */
-    private final ConcurrentHashMap<String, long[]> uses = new ConcurrentHashMap<>();
+    /** jti -> atomic use budget + expiry (pruned after expiry). */
+    private final ConcurrentHashMap<String, UseCount> uses = new ConcurrentHashMap<>();
+
+    private static final class UseCount {
+        private final long expiresAt;
+        private final AtomicInteger count = new AtomicInteger();
+
+        private UseCount(long expiresAt) {
+            this.expiresAt = expiresAt;
+        }
+    }
 
     private ActorAssertion(ECPrivateKey signingKey, ECPublicKey publicKey,
                            Function<String, JsonNode> keyResolver, int maxUses) {
@@ -232,15 +242,16 @@ public final class ActorAssertion {
     }
 
     private void consume(String jti, long exp, long now) {
-        long[] slot = uses.computeIfAbsent(jti, k -> new long[]{0, exp});
-        synchronized (slot) {
-            if (slot[0] >= maxUses) {
-                throw new Rejected(maxUses == 1 ? "ASSERTION_REPLAY" : "ASSERTION_OVER_BUDGET",
-                    "assertion already used %d time(s)".formatted(slot[0]));
-            }
-            slot[0]++;
+        UseCount slot = uses.computeIfAbsent(jti, k -> new UseCount(exp));
+        int used = slot.count.incrementAndGet();
+        if (used > maxUses) {
+            slot.count.decrementAndGet();
+            throw new Rejected(maxUses == 1 ? "ASSERTION_REPLAY" : "ASSERTION_OVER_BUDGET",
+                "assertion already used %d time(s)".formatted(used - 1));
         }
-        if (uses.size() > 10_000) uses.entrySet().removeIf(e -> e.getValue()[1] + CLOCK_SKEW_SECONDS < now);
+        if (uses.size() > 10_000) {
+            uses.entrySet().removeIf(e -> e.getValue().expiresAt + CLOCK_SKEW_SECONDS < now);
+        }
     }
 
     // ---------------------------------------------------------------- helpers

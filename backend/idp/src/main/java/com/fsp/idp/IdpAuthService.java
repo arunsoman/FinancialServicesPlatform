@@ -72,6 +72,11 @@ public class IdpAuthService {
         this.audit = new IdpAudit(jdbc);
     }
 
+    /** Audit a failed password check for a known account without recording the username or secret. */
+    public void recordFailedLogin(UUID personId, UUID tenantId) {
+        audit.record(personId, tenantId, "LOGIN_FAILED", personId, "reason=invalid_credentials");
+    }
+
     // ============ self-service password reset (pre-auth) ============
 
     /** Always a silent no-op result for unknown/inactive/no-email persons (204 at the controller). */

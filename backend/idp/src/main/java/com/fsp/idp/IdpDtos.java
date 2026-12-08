@@ -8,10 +8,6 @@ import java.util.UUID;
 public final class IdpDtos {
     private IdpDtos() {}
 
-    // --- Token endpoint (existing ROPC - will be deprecated) ---
-    public record TokenGrant(String grantType, String username, String password, String clientId,
-                             /** V30 MFA: the second-factor code when the person enrolled one. */
-                             String otp) {}
 
     // --- FAPI 2.0 machine-plane: client_credentials + private_key_jwt + DPoP ---
     public record ClientCredentialsGrant(String grantType, String clientId, String clientAssertion,

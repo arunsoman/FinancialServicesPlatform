@@ -1,0 +1,2 @@
+DROP TABLE back_office.user_management_audit;
+DROP FUNCTION back_office.prevent_user_management_audit_mutation();

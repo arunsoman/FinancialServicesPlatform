@@ -43,6 +43,10 @@ describe('menus:check', () => {
     expect(checkSeed(seed("'kyc.orgs', '1.0.0'", layout('kyc.orgs', false)), BUILD).join()).toMatch(/shape the portal rejects/);
   });
 
+  it('reads Windows CRLF portal seed files', () => {
+    expect(checkSeed(seed("'kyc.orgs', '1.0.0'", layout('kyc.orgs')).replace(/\n/g, '\r\n'), BUILD)).toEqual([]);
+  });
+
   it('reads all five portals from the real seed', () => {
     const sql = readFileSync(new URL('../../backend/core/src/main/resources/db/seed/system/R__seed_portal_menus.sql', import.meta.url), 'utf8');
     const p = checkSeed(sql, new Map()); // empty build → every placement is reported, per portal

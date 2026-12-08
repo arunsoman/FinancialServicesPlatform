@@ -1,7 +1,6 @@
 package com.fsp.bff;
 
 import com.fsp.bff.BffDtos.CsrfResponse;
-import com.fsp.bff.BffDtos.LoginRequest;
 import com.fsp.bff.BffDtos.SessionResponse;
 import com.fsp.bff.BffDtos.SessionUser;
 import com.fsp.bff.IdpClient.ParSessionState;

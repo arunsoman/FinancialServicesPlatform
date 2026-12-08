@@ -23,7 +23,9 @@ export const SCENARIO_EXPECT: Record<Scenario, string> = {
 };
 
 const WB_ORG = '00000000-0000-0000-0000-0000000000a1';
-const WB_ROLES: Record<string, string> = { 'org-admin': 'Organization admin', maker: 'Maker', checker: 'Checker' };
+const WB_ROLES: Record<string, string> = {
+  TENANT_ADMIN: 'Organization admin', TENANT_MAKER: 'Maker', TENANT_CHECKER: 'Checker',
+};
 function wbUser(n: string, username: string, fullName: string, status: string, roles: string[], activated: boolean | null = null) {
   const ts = '2026-11-01T09:00:00Z';
   return {
@@ -36,13 +38,35 @@ function wbUser(n: string, username: string, fullName: string, status: string, r
 }
 
 const WB_USERS = [
-  wbUser('d1', 'anna.shikongo', 'Anna Shikongo', 'ACTIVE', ['org-admin']),
-  wbUser('d2', 'johannes.kapuka', 'Johannes Kapuka', 'ACTIVE', ['maker']),
-  wbUser('d3', 'maria.nghipondoka', 'Maria Nghipondoka', 'DISABLED', ['checker']),
+  wbUser('d1', 'anna.shikongo', 'Anna Shikongo', 'ACTIVE', ['TENANT_ADMIN']),
+  wbUser('d2', 'johannes.kapuka', 'Johannes Kapuka', 'ACTIVE', ['TENANT_MAKER']),
+  wbUser('d3', 'maria.nghipondoka', 'Maria Nghipondoka', 'DISABLED', ['TENANT_CHECKER']),
   wbUser('d4', 'peter.amutenya', 'Peter Amutenya', 'ACTIVE', []),
   wbUser('d5', 'old.account', 'Old Account', 'ARCHIVED', []),
-  wbUser('d6', 'ndeshi.amukoto', 'Ndeshi Amukoto', 'ACTIVE', ['maker'], false), // approved, awaiting IdP activation
+  wbUser('d6', 'ndeshi.amukoto', 'Ndeshi Amukoto', 'ACTIVE', ['TENANT_MAKER'], false), // approved, awaiting IdP activation
 ];
+
+const WB_ROLE_OPTIONS = [
+  { id: '00000000-0000-0000-0000-0000000003a1', key: 'TENANT_ADMIN', name: 'Organization admin', scope: 'TENANT', permissionCount: 9, assignable: true },
+  { id: '00000000-0000-0000-0000-0000000003a2', key: 'TENANT_MAKER', name: 'Maker', scope: 'TENANT', permissionCount: 4, assignable: true },
+  { id: '00000000-0000-0000-0000-0000000003a3', key: 'TENANT_CHECKER', name: 'Checker', scope: 'TENANT', permissionCount: 3, assignable: false },
+];
+
+function fixtureRolePage(params: Record<string, string>) {
+  const page = Math.max(0, Number(params.page ?? 0) || 0);
+  const size = Math.min(100, Math.max(1, Number(params.size ?? 20) || 20));
+  const q = (params.q ?? '').trim().toLowerCase();
+  const [sortField, direction] = (params.sort ?? 'name,asc').split(',');
+  const rows = WB_ROLE_OPTIONS.filter((role) => !q || `${role.name} ${role.key}`.toLowerCase().includes(q))
+    .sort((a, b) => String(a[sortField as keyof typeof a]).localeCompare(String(b[sortField as keyof typeof b]))
+      * (direction === 'desc' ? -1 : 1));
+  const totalPages = Math.ceil(rows.length / size);
+  return {
+    items: rows.slice(page * size, page * size + size), page, size,
+    totalElements: rows.length, totalPages, hasNext: page + 1 < totalPages,
+    sort: params.sort ?? 'name,asc', q: q || null,
+  };
+}
 
 type WbUser = ReturnType<typeof wbUser>;
 
@@ -95,12 +119,8 @@ export const FIXTURES: FixtureSet = {
     error: null,
   },
   'users.roles': {
-    default: [
-      { id: '00000000-0000-0000-0000-0000000003a1', key: 'org-admin', name: 'Organization admin', scope: 'TENANT', permissionCount: 9, assignable: true },
-      { id: '00000000-0000-0000-0000-0000000003a2', key: 'maker', name: 'Maker', scope: 'TENANT', permissionCount: 4, assignable: true },
-      { id: '00000000-0000-0000-0000-0000000003a3', key: 'checker', name: 'Checker', scope: 'TENANT', permissionCount: 3, assignable: false },
-    ],
-    empty: [],
+    default: (r: FixtureRequest) => fixtureRolePage(r.params),
+    empty: { items: [], page: 0, size: 100, totalElements: 0, totalPages: 0, hasNext: false, sort: 'name,asc', q: null },
     error: null,
   },
   // plays core's paged list (UserAdminService.list): search / status / sort / page on the "server"

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fsp.shared.ActorAssertion;
 import com.fsp.shared.Es256;
+import com.fsp.shared.SingleFlight;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -43,9 +44,11 @@ public class MachineCredentials {
     private final KeyPair dpopKey;
     private final Map<String, Object> dpopJwk;
     private final RestClient rest = RestClient.create();
+    private final SingleFlight<String> tokenRefresh = new SingleFlight<>();
 
-    private volatile String token;
-    private volatile long tokenExp;
+    private volatile TokenState tokenState;
+
+    private record TokenState(String token, long expiresAt) {}
 
     public MachineCredentials(@Value("${fsp.plugin.client-id}") String clientId,
                               @Value("${fsp.idp.issuer}") String issuer,
@@ -79,16 +82,34 @@ public class MachineCredentials {
     }
 
     /** Authorization header value: "DPoP <token>" (RFC 9449 §7.1). */
-    public synchronized String authorization() {
-        long now = Instant.now().getEpochSecond();
-        if (token == null || now > tokenExp - 30) {
-            fetchToken();
-        }
-        return "DPoP " + token;
+    public String authorization() {
+        return "DPoP " + currentToken();
     }
 
     /** A fresh DPoP proof for one request; binds the current token via ath. */
     public String proof(String method, String url) {
+        return signProof(method, url, currentToken());
+    }
+
+    /** Returns an Authorization header and proof bound to the exact same access token. */
+    public RequestCredentials requestCredentials(String method, String url) {
+        String accessToken = currentToken();
+        return new RequestCredentials("DPoP " + accessToken, signProof(method, url, accessToken));
+    }
+
+    private String currentToken() {
+        TokenState current = tokenState;
+        long now = Instant.now().getEpochSecond();
+        if (current != null && now <= current.expiresAt() - 30) return current.token();
+        return tokenRefresh.execute(() -> {
+            TokenState refreshed = tokenState;
+            long refreshNow = Instant.now().getEpochSecond();
+            if (refreshed != null && refreshNow <= refreshed.expiresAt() - 30) return refreshed.token();
+            return fetchToken();
+        });
+    }
+
+    private String signProof(String method, String url, String accessToken) {
         Map<String, Object> header = new LinkedHashMap<>();
         header.put("typ", "dpop+jwt");
         header.put("alg", "ES256");
@@ -98,11 +119,11 @@ public class MachineCredentials {
         p.put("htm", method.toUpperCase());
         p.put("htu", url);
         p.put("iat", Instant.now().getEpochSecond());
-        if (token != null) p.put("ath", Es256.sha256B64(token));
+        if (accessToken != null) p.put("ath", Es256.sha256B64(accessToken));
         return Es256.sign(header, p, (ECPrivateKey) dpopKey.getPrivate());
     }
 
-    private void fetchToken() {
+    private String fetchToken() {
         long now = Instant.now().getEpochSecond();
         Map<String, Object> h = new LinkedHashMap<>();
         h.put("alg", "ES256");
@@ -144,12 +165,14 @@ public class MachineCredentials {
             String t = n.path("access_token").asText(n.path("accessToken").asText(""));
             long ttl = n.path("expires_in").asLong(n.path("expiresIn").asLong(300));
             if (t.isBlank()) throw new IllegalStateException("token response without access_token");
-            token = t;
-            tokenExp = now + ttl;
-            log.info("plugin_machine_token_obtained client={} expiresIn={}", clientId, ttl);
+            tokenState = new TokenState(t, now + ttl);
+            log.info("plugin_machine_auth_ready client={} expiresIn={}", clientId, ttl);
+            return t;
         } catch (Exception e) {
-            log.warn("plugin_machine_token_failed client={} detail={}", clientId, e.getMessage());
-            throw new IllegalStateException("machine sign-in failed: " + e.getMessage(), e);
+            log.warn("plugin_machine_auth_request_failed client={} errorType={}", clientId, e.getClass().getSimpleName());
+            throw new IllegalStateException("machine sign-in failed");
         }
     }
+
+    public record RequestCredentials(String authorization, String dpopProof) {}
 }

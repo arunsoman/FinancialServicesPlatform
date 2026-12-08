@@ -200,6 +200,42 @@ export function CustomerForm({ initial, master, masterLoading, busy, problem, on
 
         <hr className="border-line" />
 
+        <Section icon="▤" title="Identification">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SelectField
+              label="ID type"
+              value={v.idType}
+              options={optionsOf(master, 'idDocType')}
+              placeholder={masterLoading ? 'Loading…' : 'Select ID type'}
+              onChange={(e) => set({ idType: e.target.value })}
+              onBlur={() => touch('idType')}
+              error={err('idType')}
+              disabled={busy}
+            />
+            <FormField
+              label="ID number"
+              autoComplete="off"
+              value={v.idNumber}
+              maxLength={100}
+              onChange={(e) => set({ idNumber: e.target.value })}
+              onBlur={() => touch('idNumber')}
+              error={err('idNumber')}
+              disabled={busy}
+            />
+            <FormField
+              label="ID expiry date"
+              type="date"
+              value={v.idExpiryDate}
+              onChange={(e) => set({ idExpiryDate: e.target.value })}
+              onBlur={() => touch('idExpiryDate')}
+              error={err('idExpiryDate')}
+              disabled={busy}
+            />
+          </div>
+        </Section>
+
+        <hr className="border-line" />
+
         <Section icon="⌂" title="Address">
           <h4 className="text-dim text-[11.5px] font-semibold">Residential address</h4>
           <AddressBlock

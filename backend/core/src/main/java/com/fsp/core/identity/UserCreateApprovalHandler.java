@@ -59,17 +59,17 @@ public class UserCreateApprovalHandler implements ApprovalHandler {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    sendActivation(personId);
+                    sendActivation(personId, checker);
                 }
             });
         } else {
-            sendActivation(personId);
+            sendActivation(personId, checker);
         }
     }
 
-    private void sendActivation(UUID personId) {
+    private void sendActivation(UUID personId, Actor checker) {
         try {
-            idp.getObject().triggerActivation(personId);
+            idp.getObject().triggerActivation(personId, checker);
             log.info("user_activation_sent personId={}", personId);
         } catch (RuntimeException e) {
             // the approval stands; the admin can re-send from the user list

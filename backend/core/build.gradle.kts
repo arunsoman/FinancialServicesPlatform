@@ -15,6 +15,8 @@ dependencies {
     // Boot 4 modularization: the Flyway AUTO-CONFIGURATION lives in this jar (raw flyway-core doesn't trigger it)
     implementation("org.springframework.boot:spring-boot-flyway")
     runtimeOnly("org.postgresql:postgresql")
+    testImplementation("org.testcontainers:junit-jupiter:1.20.4")
+    testImplementation("org.testcontainers:postgresql:1.20.4")
 
     // TigerBeetle client (must match server 0.17.9)
     implementation("com.tigerbeetle:tigerbeetle-java:0.17.9")

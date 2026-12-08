@@ -74,7 +74,7 @@ class UserAdminServiceListTest {
 
         svc = new UserAdminService(persons, mock(PersonProvisioning.class), roles, rbac, tenants, permissions,
             mock(AuditService.class), mock(OutboxService.class), mock(ApprovalService.class),
-            new ObjectMapper(), new FspProperties());
+            mock(UserManagementAuditService.class), new ObjectMapper(), new FspProperties());
     }
 
     @SuppressWarnings("unchecked")

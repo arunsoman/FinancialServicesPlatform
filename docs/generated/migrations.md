@@ -38,6 +38,11 @@ timeline
     V40 : invoice permissions
     V41 : invoices
     V42 : drop signed portal delivery
+    V43 : idp refresh tokens
+    V44 : back office common operations split
+    V45 : manufacturer ubo provisioning
+    V46 : user management audit
+    V47 : tenant maker role
 
-**Next free migration number: V43.**
+**Next free migration number: V48.**
 ```

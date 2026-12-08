@@ -1,6 +1,8 @@
 package com.fsp.core.identity;
 
 import com.fsp.core.common.ApiException;
+import com.fsp.core.common.Actor;
+import com.fsp.core.common.RequestCorrelation;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
@@ -38,11 +40,19 @@ public class IdpInternalClient {
      * the new password. Always succeeds from core's perspective — the IdP enforces
      * RFC 9700 enumeration resistance (silent no-op for unknown/inactive persons).
      */
-    public void triggerPasswordReset(UUID personId) {
+    public void triggerPasswordReset(UUID personId, Actor actor) {
+        if (actor == null || actor.personId() == null || actor.activeTenantId() == null) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "IDP_CALL_FAILED", "Verified caller identity is required");
+        }
         try {
             rest.method(HttpMethod.POST)
                 .uri(base + "/idp/internal/password-reset/" + personId)
                 .header("X-FSP-Internal-Credential", internalCredential)
+                .header("X-FSP-User-Id", actor.personId().toString())
+                .header("X-FSP-Tenant-Id", actor.activeTenantId().toString())
+                .header("X-FSP-Username", actor.username() == null ? "unknown" : actor.username())
+                .header("X-FSP-Client-Id", actor.clientId() == null ? "fsp-core" : actor.clientId())
+                .header("X-Correlation-Id", correlationId())
                 .retrieve()
                 .toBodilessEntity();
         } catch (RestClientResponseException e) {
@@ -58,11 +68,19 @@ public class IdpInternalClient {
      * one-time link by email or a one-time code by SMS. Core never sees the token or code.
      * Called AFTER the onboarding transaction committed (never inside a DB tx, AGENTS §2d).
      */
-    public void triggerActivation(UUID personId) {
+    public void triggerActivation(UUID personId, Actor actor) {
+        if (actor == null || actor.personId() == null || actor.activeTenantId() == null) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "IDP_CALL_FAILED", "Verified caller identity is required");
+        }
         try {
             rest.method(HttpMethod.POST)
                 .uri(base + "/idp/internal/activation/" + personId)
                 .header("X-FSP-Internal-Credential", internalCredential)
+                .header("X-FSP-User-Id", actor.personId().toString())
+                .header("X-FSP-Tenant-Id", actor.activeTenantId().toString())
+                .header("X-FSP-Username", actor.username() == null ? "unknown" : actor.username())
+                .header("X-FSP-Client-Id", actor.clientId() == null ? "fsp-core" : actor.clientId())
+                .header("X-Correlation-Id", correlationId())
                 .retrieve()
                 .toBodilessEntity();
         } catch (RestClientResponseException e) {
@@ -71,5 +89,10 @@ public class IdpInternalClient {
             throw new ApiException(status != null ? status : HttpStatus.BAD_GATEWAY,
                 "IDP_CALL_FAILED", "IdP rejected the activation call");
         }
+    }
+
+    private static String correlationId() {
+        String correlation = RequestCorrelation.currentCorrelation();
+        return correlation == null || correlation.isBlank() ? UUID.randomUUID().toString() : correlation;
     }
 }

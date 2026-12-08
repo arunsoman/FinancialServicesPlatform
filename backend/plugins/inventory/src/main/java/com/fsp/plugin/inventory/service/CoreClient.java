@@ -116,10 +116,10 @@ public class CoreClient {
         String url = gatewayUrl + pathAndQuery;
         String htu = url.contains("?") ? url.substring(0, url.indexOf('?')) : url;
         try {
-            String authorization = credentials.authorization(); // may refresh the token first
+            MachineCredentials.RequestCredentials auth = credentials.requestCredentials(method.name(), htu);
             var req = rest.method(method).uri(java.net.URI.create(url))
-                .header("Authorization", authorization)
-                .header("DPoP", credentials.proof(method.name(), htu));
+                .header("Authorization", auth.authorization())
+                .header("DPoP", auth.dpopProof());
             if (actorAssertion != null) req = req.header("X-FSP-Actor-Assertion", actorAssertion);
             if (idempotencyKey != null) req = req.header("Idempotency-Key", idempotencyKey);
             if (body != null) req = req.contentType(MediaType.APPLICATION_JSON).body(body);

@@ -1,5 +1,7 @@
 package com.fsp.core.rbac;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -11,6 +13,16 @@ import java.util.UUID;
 public interface RoleRepository extends JpaRepository<Role, UUID> {
 
     List<Role> findByTenantId(UUID tenantId);
+
+
+    @Query("""
+        select r from Role r
+        where r.tenantId = :tenantId
+          and (:term is null or lower(r.name) like concat('%', :term, '%')
+               or lower(r.key) like concat('%', :term, '%'))
+        """)
+    Page<Role> searchByTenantId(@Param("tenantId") UUID tenantId, @Param("term") String term,
+                                Pageable pageable);
 
     /**
      * Optimistic lock in the database (AGENTS §2d): bumps the version only when it still equals

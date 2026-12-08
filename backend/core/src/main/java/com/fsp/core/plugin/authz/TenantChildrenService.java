@@ -9,6 +9,11 @@ import com.fsp.core.rbac.RoleTemplates;
 import com.fsp.core.tenant.Tenant;
 import com.fsp.core.tenant.TenantRepository;
 import com.fsp.core.audit.AuditService;
+import com.fsp.core.common.RequestCorrelation;
+import com.fsp.core.identity.Person;
+import com.fsp.core.manufacturer.ManufacturerUboProvisioning;
+import com.fsp.core.manufacturer.ManufacturerUboProvisioningRepository;
+import com.fsp.core.identity.UserManagementAuditService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,29 +37,45 @@ public class TenantChildrenService {
     private final OutboxService outbox;
     private final com.fsp.core.config.FspProperties props; // kept for wiring compatibility
     private final com.fsp.core.ledger.LedgerService ledger;
+    private final ManufacturerUboProvisioningRepository manufacturerUboProvisioning;
+    private final UserManagementAuditService userManagementAudit;
 
     public TenantChildrenService(TenantRepository tenantRepository, PersonProvisioning provisioning,
                                  AuditService audit, OutboxService outbox,
                                  com.fsp.core.config.FspProperties props,
-                                 com.fsp.core.ledger.LedgerService ledger) {
+                                 com.fsp.core.ledger.LedgerService ledger,
+                                 ManufacturerUboProvisioningRepository manufacturerUboProvisioning,
+                                 UserManagementAuditService userManagementAudit) {
         this.tenantRepository = tenantRepository;
         this.provisioning = provisioning;
         this.audit = audit;
         this.outbox = outbox;
         this.props = props;
         this.ledger = ledger;
+        this.manufacturerUboProvisioning = manufacturerUboProvisioning;
+        this.userManagementAudit = userManagementAudit;
     }
 
     /** V36: who an org-born person is and where their activation goes (primary contact). */
     public record Invitee(String fullName, String email, String phone, String primaryContact) {}
 
     /** The created org plus the persons whose activation must be sent once this tx commits. */
-    public record ChildCreated(Tenant tenant, List<UUID> invitedPersonIds) {}
+    public record ChildCreated(Tenant tenant, List<UUID> invitedPersonIds, UUID uboPersonId,
+                               UUID uboProvisioningId) {}
 
     @Transactional
     public ChildCreated createChild(UUID parentTenantId, String legalName, String subType,
                               String adminUsername, String adminFullName,
                               Invitee admin, Invitee checker, Actor actor) {
+        return createChild(parentTenantId, legalName, subType, adminUsername, adminFullName,
+            admin, checker, null, null, null, actor);
+    }
+
+    @Transactional
+    public ChildCreated createChild(UUID parentTenantId, String legalName, String subType,
+                              String adminUsername, String adminFullName,
+                              Invitee admin, Invitee checker, Invitee ubo, String uboUsername,
+                              UUID kycCaseId, Actor actor) {
         // Actor must be DELEGATED (person acting through plugin), PERSON, or ACTING (act-as)
         if (actor.type() != Actor.ActorType.DELEGATED && !actor.isHumanPlane()) {
             throw ApiException.forbidden("ACTOR_TYPE_REJECTED",
@@ -97,8 +118,26 @@ public class TenantChildrenService {
             throw ApiException.badRequest("CONTACT_REQUIRED",
                 "Administrator and checker contacts are required (their activation goes there)");
         }
-        PersonProvisioning.contact(admin.email(), admin.phone(), admin.primaryContact());
-        PersonProvisioning.contact(checker.email(), checker.phone(), checker.primaryContact());
+        PersonProvisioning.Contact adminContact = PersonProvisioning.contact(admin.email(), admin.phone(), admin.primaryContact());
+        PersonProvisioning.Contact checkerContact = PersonProvisioning.contact(checker.email(), checker.phone(), checker.primaryContact());
+        if (ubo != null) {
+            if (uboUsername == null || uboUsername.isBlank() || kycCaseId == null
+                || ubo.fullName() == null || ubo.fullName().isBlank()
+                || ubo.email() == null || ubo.email().isBlank()
+                || ubo.phone() == null || ubo.phone().isBlank()
+                || !"EMAIL".equalsIgnoreCase(ubo.primaryContact())) {
+                throw ApiException.badRequest("UBO_CONTACT_REQUIRED",
+                    "The first beneficial owner needs a username, case id, email and phone for activation");
+            }
+            PersonProvisioning.Contact uboContact = PersonProvisioning.contact(ubo.email(), ubo.phone(), "EMAIL");
+            if ((adminContact.email() != null && adminContact.email().equals(uboContact.email()))
+                || (checkerContact.email() != null && checkerContact.email().equals(uboContact.email()))) {
+                throw ApiException.badRequest("UBO_EMAIL_CONFLICT",
+                    "The first beneficial owner's login email must be different from the administrator and checker emails");
+            }
+        } else if (uboUsername != null || kycCaseId != null) {
+            throw ApiException.badRequest("UBO_FIELDS_INVALID", "UBO account details require a UBO contact");
+        }
 
         Tenant child = new Tenant();
         child.id = UUID.randomUUID();
@@ -113,10 +152,12 @@ public class TenantChildrenService {
         child.createdBy = actor.personId();
         tenantRepository.save(child);
 
-        // Provision applicant admin + checker roles
+        // Provision the UBO admin, business maker and checker roles
         // templates by sub-type: a leaf (MERCHANT) admin never onboards children (RoleTemplates)
         Role adminRole = provisioning.ensureRole(child.id, RoleTemplates.ADMIN_ROLE, "Tenant Admin", "TENANT",
             RoleTemplates.adminKeys(st));
+        provisioning.ensureRole(child.id, RoleTemplates.MAKER_ROLE, "Tenant Maker", "TENANT",
+            RoleTemplates.makerKeys(st));
         Role checkerRole = provisioning.ensureRole(child.id, RoleTemplates.CHECKER_ROLE, "Tenant Checker", "TENANT",
             RoleTemplates.checkerKeys(st, true));
 
@@ -132,6 +173,42 @@ public class TenantChildrenService {
         provisioning.assignRole(adminPerson.id, adminRole.id);
         provisioning.assignRole(checkerPerson.id, checkerRole.id);
         provisioning.designateChecker(checkerPerson);
+        auditUserCreation(actor.personId(), child.id, adminPerson, adminRole.key);
+        auditUserCreation(actor.personId(), child.id, checkerPerson, checkerRole.key);
+
+        Person uboPerson = null;
+        UUID provisioningId = null;
+        if (ubo != null) {
+            uboPerson = provisioning.createInvitedPerson(child.id, uboUsername, ubo.fullName(),
+                ubo.email(), ubo.phone(), "EMAIL", "ACTIVE", true, false);
+            provisioning.assignRole(uboPerson.id, adminRole.id);
+            auditUserCreation(actor.personId(), child.id, uboPerson, adminRole.key);
+
+            ManufacturerUboProvisioning row = new ManufacturerUboProvisioning();
+            row.id = UUID.randomUUID();
+            row.caseId = kycCaseId;
+            row.tenantId = child.id;
+            row.personId = uboPerson.id;
+            row.username = uboUsername;
+            row.roleKey = adminRole.key;
+            row.fullName = ubo.fullName();
+            row.email = ubo.email();
+            row.phone = ubo.phone();
+            row.actorPersonId = actor.personId();
+            row.actorTenantId = actor.activeTenantId();
+            row.actorUsername = actor.username() == null || actor.username().isBlank() ? "unknown" : actor.username();
+            row.actorClientId = actor.clientId() == null || actor.clientId().isBlank() ? "fsp-core" : actor.clientId();
+            row.correlationId = RequestCorrelation.currentCorrelation() == null
+                ? UUID.randomUUID().toString() : RequestCorrelation.currentCorrelation();
+            row.createdAt = java.time.Instant.now();
+            row.updatedAt = row.createdAt;
+            manufacturerUboProvisioning.save(row);
+            provisioningId = row.id;
+
+            audit.record(actor.personId(), null, child.id, null,
+                "USER_CREATE_APPLIED", "PERSON", uboPerson.id.toString(), null,
+                audit.hashState("role=TENANT_ADMIN;tenant=" + child.id), false);
+        }
 
         // Born with a SUSPENDED operating book (Phase-0: NAD); verification opens it (docs §7.3).
         ledger.createBook(child.id, legalName + " Operating Book", "NAD");
@@ -145,6 +222,16 @@ public class TenantChildrenService {
 
         log.info("tenant_child_created tenantId={} parentId={} maker={} subType={}",
             child.id, parentTenantId, actor.personId(), st);
-        return new ChildCreated(child, List.of(adminPerson.id, checkerPerson.id));
+        List<UUID> invited = uboPerson == null
+            ? List.of(adminPerson.id, checkerPerson.id)
+            : List.of(adminPerson.id, checkerPerson.id, uboPerson.id);
+        return new ChildCreated(child, invited, uboPerson == null ? null : uboPerson.id, provisioningId);
+    }
+
+    private void auditUserCreation(UUID actorPersonId, UUID tenantId, Person person, String roleKey) {
+        userManagementAudit.record(tenantId, actorPersonId, person.id, person.username, roleKey, "TENANT_ONBOARD");
+        outbox.record("Person", person.id, "Person.RoleAssigned",
+            "{\"personId\":\"%s\",\"tenantId\":\"%s\",\"roleKey\":\"%s\"}"
+                .formatted(person.id, tenantId, roleKey));
     }
 }

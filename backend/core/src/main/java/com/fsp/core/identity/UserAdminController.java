@@ -57,8 +57,12 @@ public class UserAdminController {
     @FspOperation(id = "user.role.options", component = "identity", permission = UserAdminService.PERMISSION,
         title = "Roles assignable to organization users")
     @GetMapping("/v1/tenants/{tenantId}/user-roles")
-    public List<UserDtos.RoleOption> roleOptions(HttpServletRequest request, @PathVariable("tenantId") UUID tenantId) {
-        return service.roleOptions(tenantId, actor(request));
+    public UserDtos.RoleOptionPage roleOptions(HttpServletRequest request, @PathVariable("tenantId") UUID tenantId,
+                                               @RequestParam(value = "page", required = false) Integer page,
+                                               @RequestParam(value = "size", required = false) Integer size,
+                                               @RequestParam(value = "q", required = false) String q,
+                                               @RequestParam(value = "sort", required = false) String sort) {
+        return service.roleOptions(tenantId, actor(request), page, size, q, sort);
     }
 
     @FspOperation(id = "user.create", component = "identity", permission = UserAdminService.PERMISSION,
@@ -134,7 +138,7 @@ public class UserAdminController {
                                                     @PathVariable("personId") UUID personId) {
         Actor a = actor(request);
         Person p = service.requireAwaitingActivation(tenantId, personId, a);
-        idp.triggerActivation(p.id); // outside any DB transaction
+        idp.triggerActivation(p.id, a); // outside any DB transaction
         service.recordActivationResent(tenantId, p, a);
         log.info("user_activation_resent personId={} tenant={} by={}", p.id, tenantId, a.personId());
         return new UserDtos.ActivationSent(p.id, p.primaryContact);

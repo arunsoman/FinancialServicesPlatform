@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: manufacturer-management
+  datasource:
+    url: ${FSP_MANUFACTURER_DB_URL:jdbc:postgresql://localhost:5432/manufacturer_management}
+    username: ${FSP_MANUFACTURER_DB_USER:manufacturer_app}
+    password: ${FSP_MANUFACTURER_DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      connection-init-sql: SET search_path TO manufacturer_management
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        default_schema: manufacturer_management
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    default-schema: manufacturer_management
+    schemas: manufacturer_management
+
+server:
+  port: ${SERVER_PORT:8088}
+
+fsp:
+  internal-credential: ${FSP_MANUFACTURER_INTERNAL_CREDENTIAL:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    com.fsp: INFO
