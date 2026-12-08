@@ -59,6 +59,8 @@ function writeIfChanged(name, content) {
 // ---------------------------------------------------------------- fingerprint
 const TREES = {
   'backend/core': ['backend/core/src'],
+  'backend/core-kernel': ['backend/core-kernel/src'],
+  'backend/core-backoffice': ['backend/core-backoffice/src'],
   'backend/idp': ['backend/idp/src'],
   'backend/gateway': ['backend/gateway/src'],
   'backend/bff': ['backend/bff/src'],
@@ -82,7 +84,7 @@ for (const [label, dirs] of Object.entries(TREES)) {
 writeIfChanged('fingerprint.md', fp.join('\n') + '\n');
 
 // ---------------------------------------------------------------- gradle deps
-const projects = ['core', 'idp', 'gateway', 'bff', 'shared', 'plugins/kyc'];
+const projects = ['core', 'core-kernel', 'core-backoffice', 'idp', 'gateway', 'bff', 'shared', 'plugins/kyc'];
 let dep = ['# Auto-generated — Gradle project dependencies (parsed from build.gradle.kts).', '',
   '```mermaid', 'flowchart LR'];
 for (const p of projects) {
@@ -98,17 +100,23 @@ dep.push('```');
 writeIfChanged('dependencies.md', dep.join('\n') + '\n');
 
 // ---------------------------------------------------------------- operations
-let ops = ['# Auto-generated — every @FspOperation declared in core (routed only if listed here).', '',
-  '| Operation id | Permission | Risk | Source |', '|---|---|---|---|'];
+// #21: two trust planes. core-kernel's operations (approvals, audit) are served by both planes,
+// so an id is unique per plane, not across them.
+let ops = ['# Auto-generated — every @FspOperation declared in the trust planes (routed only if listed here).', '',
+  '| Operation id | Plane | Permission | Risk | Source |', '|---|---|---|---|---|'];
+const planeSources = [
+  ['engagement', 'backend/core/src/main'], ['engagement', 'backend/core-kernel/src/main'],
+  ['backoffice', 'backend/core-backoffice/src/main'], ['backoffice', 'backend/core-kernel/src/main'],
+];
 const seen = new Set();
-for (const f of walk(path.join(ROOT, 'backend/core/src/main'), ['.java'])) {
+for (const [plane, dir] of planeSources) for (const f of walk(path.join(ROOT, dir), ['.java'])) {
   const txt = fs.readFileSync(f, 'utf8');
   const re = /@FspOperation\(\s*id\s*=\s*"([^"]+)"(?:\s*,\s*permission\s*=\s*"([^"]*)")?(?:\s*,\s*component\s*=\s*"([^"]*)")?(?:\s*,\s*risk\s*=\s*FspOperation\.OperationRisk\.([A-Z_]+))?[^)]*\)/g; let m;
   while ((m = re.exec(txt))) {
-    const key = m[1];
-    if (seen.has(key)) { console.error(`DUPLICATE operation id ${key} in ${rel(f)}`); process.exitCode = 1; continue; }
+    const key = `${plane}:${m[1]}`;
+    if (seen.has(key)) { console.error(`DUPLICATE operation id ${m[1]} in the ${plane} plane (${rel(f)})`); process.exitCode = 1; continue; }
     seen.add(key);
-    ops.push(`| ${m[1]} | ${m[2] && m[2].length ? m[2] : '—(owner-scoped)'} | ${m[4] ?? '—'} | \`${rel(f).split('/').pop()}\` |`);
+    ops.push(`| ${m[1]} | ${plane} | ${m[2] && m[2].length ? m[2] : '—(owner-scoped)'} | ${m[4] ?? '—'} | \`${rel(f).split('/').pop()}\` |`);
   }
 }
 

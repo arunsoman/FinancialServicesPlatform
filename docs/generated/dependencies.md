@@ -4,6 +4,11 @@
 flowchart LR
     core["core "]
     core --> shared
+    core --> core-kernel
+    core-kernel["core-kernel "]
+    core-backoffice["core-backoffice "]
+    core-backoffice --> shared
+    core-backoffice --> core-kernel
     idp["idp "]
     idp --> shared
     gateway["gateway "]

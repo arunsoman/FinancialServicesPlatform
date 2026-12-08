@@ -42,6 +42,7 @@ timeline
     V44 : plugin release registration
     V45 : plane schemas
     V46 : plane events
+    V47 : back office kernel tables
 
-**Next free migration number: V47.**
+**Next free migration number: V48.**
 ```
