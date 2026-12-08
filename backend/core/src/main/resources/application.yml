@@ -14,6 +14,9 @@ spring:
     open-in-view: false
     properties:
       hibernate:
+        # The kernel's per-plane tables (approval_requests, audit_log, outbox_events,
+        # idempotency_records) carry no schema: each app maps them to its own plane's (#21 §8.2).
+        default_schema: engagement
         jdbc:
           time_zone: UTC
   flyway:

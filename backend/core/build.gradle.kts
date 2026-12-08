@@ -1,5 +1,6 @@
 dependencies {
     implementation(project(":shared"))
+    implementation(project(":core-kernel"))
 
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")

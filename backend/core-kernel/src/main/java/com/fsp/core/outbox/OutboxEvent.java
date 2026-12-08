@@ -11,7 +11,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "outbox_events", schema = "engagement")
+@Table(name = "outbox_events")   // schema: this plane's own (spring.jpa hibernate.default_schema)
 public class OutboxEvent {
 
     @Id

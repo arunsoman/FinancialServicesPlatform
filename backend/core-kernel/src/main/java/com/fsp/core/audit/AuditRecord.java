@@ -11,7 +11,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "audit_log", schema = "engagement")
+@Table(name = "audit_log")   // schema: this plane's own (spring.jpa hibernate.default_schema)
 public class AuditRecord {
 
     @Id
