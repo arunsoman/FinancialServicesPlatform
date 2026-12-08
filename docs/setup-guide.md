@@ -307,7 +307,7 @@ are initialized with `fsp.security.default-person-password` — env
 
 | What | Default | Where set |
 |---|---|---|
-| Postgres user / password | `fsp` / `fsp` (plugin container DB: `fsp_plugin_kyc` / `fsp_plugin_kyc`) | `infrastructure/docker-compose.yml` |
+| Postgres users / passwords | superuser `fsp` / `fsp` — **no service uses it** (#21). core runtime `fsp_core_app`, core Flyway `fsp_core_owner`, IdP `fsp_idp_app` (dev password = role name; created by `make infra-up` / `infrastructure/db/fsp-platform-roles.sql`). Plugin DBs: `fsp_plugin_kyc` / `fsp_plugin_kyc`. BFF: no database credential. | `infrastructure/docker-compose.yml`, `infrastructure/db/` |
 | Internal hop credentials (per target) | none — must be injected | `FSP_INTERNAL_CREDENTIAL` (core), `FSP_INTERNAL_CREDENTIAL_EMI`, `FSP_INTERNAL_CREDENTIAL_PSP`, `FSP_INTERNAL_CREDENTIAL_IDP`; callers carry the matching per-target secret (table §5). Unset = fail-closed |
 | TLS identity password | `fsp-dev` | env `FSP_TLS_PASSWORD` (`make pki`) |
 | IdP key pin | — | signing key is a mounted file, not a password |
@@ -483,6 +483,8 @@ Each row: symptom → root cause → fix. Rung references point to §7's ladder.
 | Flyway `Detected applied migration not resolved locally: N` | an applied migration was consolidated away — dev DBs keep the history row; config already sets `ignore-migration-patterns: "*:missing"` (never `*:all`), so this is the cue to check whether the deletion was intentional |
 | core→EMI hop fails `EMI_CURRENCY_UNSUPPORTED`/`ECONNREFUSED :8086` | emi not running or `FSP_EMI_URL` (core, default `http://localhost:8086`) points elsewhere → §4/§5 start order |
 | `password authentication failed for user fsp` | compose env vs core env drift → both default `fsp/fsp`; if you changed compose env, change core datasource env too |
+| `password authentication failed for user fsp_core_app` / `fsp_core_owner` / `fsp_idp_app`, or core stops with `least-privilege roles missing` | the roles were never created on this volume → `make infra-up` (or `make db-init`; Windows: `scripts\dev-windows.ps1 infra-up`) — idempotent |
+| `permission denied for table …` from core or the IdP | intended least privilege (#21): the IdP sees identity tables only and audit is append-only. A new table the IdP needs → add it to `R__least_privilege_grants.sql` |
 | demo login (`psp-admin/demo1234`) 404/no user | demo seed only loads under `client-demo` profile → run core with `--spring.profiles.active=client-demo` (§8) |
 | demo login fails on a *system-seeded* DB that later got `client-demo` | `client-demo` adds rows; if it was never run, run once with the profile ON the existing volume — it's additive |
 | `platform-admin` login rejected at IdP | password hash was seeded from the `FSP_BOOTSTRAP_PASSWORD` value **at seed time** (placeholder `${fspBootstrapPassword}`) — if you changed the env after the DB was created, the old password still applies → reset with a fresh postgres volume (§10) or update the hash |

@@ -72,9 +72,12 @@ services:
     restart: unless-stopped
     security_opt: [seccomp=unconfined]   # TigerBeetle Java client uses io_uring
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/fsp
-      SPRING_DATASOURCE_USERNAME: fsp
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      # least privilege (#21): Flyway as the owner, runtime as the app role — never the superuser
+      FSP_CORE_DB_URL: jdbc:postgresql://postgres:5432/fsp
+      FSP_CORE_DB_OWNER: fsp_core_owner
+      FSP_CORE_DB_OWNER_PASSWORD: ${FSP_CORE_DB_OWNER_PASSWORD:?}
+      FSP_CORE_DB_USER: fsp_core_app
+      FSP_CORE_DB_PASSWORD: ${FSP_CORE_DB_PASSWORD:?}
       FSP_BOOTSTRAP_PASSWORD: ${FSP_BOOTSTRAP_PASSWORD:?}
       # one internal credential per TARGET service (per-target secrets, red-team P0 fix)
       FSP_INTERNAL_CREDENTIAL: ${FSP_INTERNAL_CREDENTIAL:?}          # core's own internal plane
@@ -104,8 +107,8 @@ services:
     restart: unless-stopped
     environment:
       FSP_DB_URL: jdbc:postgresql://postgres:5432/fsp
-      FSP_DB_USER: fsp
-      FSP_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      FSP_DB_USER: fsp_idp_app                     # identity tables only (#21)
+      FSP_DB_PASSWORD: ${FSP_IDP_DB_PASSWORD:?}
       FSP_IDP_ISSUER: https://${FSP_AUTH_HOST:?}
       FSP_IDP_SIGNING_KEY: /opt/fsp/pki/idp-signing.pem
       FSP_INTERNAL_CREDENTIAL_IDP: ${FSP_INTERNAL_CREDENTIAL_IDP:?}  # idp's own internal plane
@@ -157,15 +160,11 @@ services:
     restart: unless-stopped
     environment:
       FSP_GATEWAY_URL: http://gateway:8090
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/fsp
-      SPRING_DATASOURCE_USERNAME: fsp
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       SPRING_APPLICATION_JSON: '{"server":{"servlet":{"session":{"cookie":{"secure":true}}}},"fsp":{"allowed-origins":"https://${FSP_PUBLIC_HOST}","idp-issuer":"https://${FSP_AUTH_HOST}","login-redirect-uri":"https://${FSP_PUBLIC_HOST:?}/bff/auth/callback","authorize-url-base":"https://${FSP_AUTH_HOST}"}}'
     ports:
       - "127.0.0.1:${FSP_PORT_BFF:?}:8080"
     networks: [fsp]
     depends_on:
-      postgres: { condition: service_healthy }
       gateway: { condition: service_healthy }
     logging: *logging
     healthcheck:

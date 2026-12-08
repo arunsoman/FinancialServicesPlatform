@@ -70,8 +70,10 @@ ensure_plugin_secrets() {
   local missing=() k p n env="$FSP_CONF_DIR/.env" pki="$FSP_CONF_DIR/pki"
   for k in idp-signing gateway-assertion; do [ -s "$pki/$k.pem" ] || missing+=("key $k.pem"); done
   # platform secrets — one internal credential per target service (core, idp)
+  # FSP_CORE_DB_* / FSP_IDP_DB_PASSWORD: least-privilege database roles (#21 Phase 1)
   for n in POSTGRES_PASSWORD FSP_BOOTSTRAP_PASSWORD FSP_PERSON_PASSWORD \
-           FSP_INTERNAL_CREDENTIAL FSP_INTERNAL_CREDENTIAL_IDP; do
+           FSP_INTERNAL_CREDENTIAL FSP_INTERNAL_CREDENTIAL_IDP \
+           FSP_CORE_DB_OWNER_PASSWORD FSP_CORE_DB_PASSWORD FSP_IDP_DB_PASSWORD; do
     if ! grep -q "^$n=" "$env"; then
       if [ "$FSP_AUTOGEN_SECRETS" = 1 ]; then ensure_env_secret "$env" "$n"; else missing+=("secret $n"); fi
     fi
@@ -119,6 +121,23 @@ SELECT format('CREATE DATABASE %I OWNER %I', :'role', :'role')
 SQL
   done
   log "plugin databases present: ${PLUGINS[*]}"
+}
+
+# Least-privilege roles on the core database (#21 Phase 1): core's Flyway runs as fsp_core_owner,
+# core as fsp_core_app, the IdP as fsp_idp_app; no application uses the superuser. Idempotent —
+# hands existing objects to the owner on the first run, re-asserts role attributes every run.
+ensure_platform_db_roles() {
+  local env="$FSP_CONF_DIR/.env"
+  [ -s "$BUNDLE/db/fsp-platform-roles.sql" ] || die "bundle is missing db/fsp-platform-roles.sql"
+  docker exec -i \
+      -e OWNER_PW="$(grep '^FSP_CORE_DB_OWNER_PASSWORD=' "$env" | cut -d= -f2-)" \
+      -e CORE_PW="$(grep '^FSP_CORE_DB_PASSWORD=' "$env" | cut -d= -f2-)" \
+      -e IDP_PW="$(grep '^FSP_IDP_DB_PASSWORD=' "$env" | cut -d= -f2-)" \
+      "$(container postgres)" \
+      sh -c 'psql -v ON_ERROR_STOP=1 -U fsp -d fsp -q \
+               -v core_owner_pw="$OWNER_PW" -v core_app_pw="$CORE_PW" -v idp_app_pw="$IDP_PW"' \
+      <"$BUNDLE/db/fsp-platform-roles.sql"
+  log "platform database roles present (fsp_core_owner, fsp_core_app, fsp_idp_app)"
 }
 
 wait_service() { # service — wait until healthy
@@ -340,6 +359,7 @@ touch "$FSP_HOME/.pipeline-started"   # from now on this stack is never snapshot
 log "starting $FSP_PROJECT @ $RELEASE"
 compose up -d --pull never postgres
 wait_service postgres
+ensure_platform_db_roles
 ensure_plugin_dbs
 compose up -d --pull never
 wait_healthy

@@ -12,7 +12,6 @@ dependencies {
     compileOnly("org.projectlombok:lombok")
     annotationProcessor("org.projectlombok:lombok")
 
-    runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.wiremock:wiremock-standalone:3.9.1")
 }

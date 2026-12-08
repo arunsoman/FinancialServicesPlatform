@@ -10,6 +10,9 @@ services:
       - "5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      # least-privilege roles on a fresh volume (#21); existing volumes: make db-init
+      - ./db:/opt/fsp/db:ro
+      - ./db/initdb/10-fsp-platform-roles.sh:/docker-entrypoint-initdb.d/10-fsp-platform-roles.sh:ro
     security_opt:
       - seccomp=unconfined
     healthcheck:
@@ -27,9 +30,7 @@ services:
     image: fsp/core:latest
     container_name: fsp-core
     environment:
-      FSP_DB_URL: jdbc:postgresql://postgres:5432/fsp
-      FSP_DB_USER: fsp
-      FSP_DB_PASSWORD: fsp
+      FSP_CORE_DB_URL: jdbc:postgresql://postgres:5432/fsp   # Flyway as owner, runtime as app (#21)
       FSP_BOOTSTRAP_PASSWORD: ${FSP_BOOTSTRAP_PASSWORD:-fsp-admin}
       FSP_INTERNAL_CREDENTIAL: ${FSP_INTERNAL_CREDENTIAL:-dev-internal-credential}
     ports:
@@ -46,9 +47,7 @@ services:
     image: fsp/idp:latest
     container_name: fsp-idp
     environment:
-      FSP_DB_URL: jdbc:postgresql://postgres:5432/fsp
-      FSP_DB_USER: fsp
-      FSP_DB_PASSWORD: fsp
+      FSP_DB_URL: jdbc:postgresql://postgres:5432/fsp        # fsp_idp_app: identity tables only (#21)
       FSP_IDP_ISSUER: ${FSP_IDP_ISSUER:-https://idp.fsp.local}
       FSP_IDP_SIGNING_KEY: /opt/fsp/pki/idp-signing.pem
       FSP_INTERNAL_CREDENTIAL: ${FSP_INTERNAL_CREDENTIAL:-dev-internal-credential}

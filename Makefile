@@ -1,4 +1,4 @@
-.PHONY: plugin-upgrade help infra-up infra-down infra-init tb-start tb-stop tb-init tb-reset tb-clean backend-core backend-bff frontend-dev frontend-install test-e2e menus-publish clean pki docs-refresh docs-check docs-hook
+.PHONY: db-init backend-plugin-dbs plugin-upgrade help infra-up infra-down infra-init tb-start tb-stop tb-init tb-reset tb-clean backend-core backend-bff frontend-dev frontend-install test-e2e menus-publish clean pki docs-refresh docs-check docs-hook
 
 help:
 	@echo "FSP Phase-0 — available commands"
@@ -23,7 +23,9 @@ help:
 infra-up:
 	@docker compose -f infrastructure/docker-compose.yml up -d
 	@echo "Waiting for services..."
-	@sleep 3
+	@for i in $$(seq 30); do docker exec fsp-postgres pg_isready -U fsp -d fsp -q && break; sleep 1; done
+	@# least-privilege roles + service/plugin databases (#21) — idempotent, upgrades existing volumes
+	@./infrastructure/bin/init-plugin-dbs.sh
 	@docker compose -f infrastructure/docker-compose.yml ps
 
 infra-down:
@@ -92,6 +94,9 @@ backend-plugin-inventory:
 
 backend-plugin-dbs:
 	@./infrastructure/bin/init-plugin-dbs.sh
+
+# least-privilege platform roles + service/plugin databases (#21) — infra-up already runs this
+db-init: backend-plugin-dbs
 
 frontend-dev:
 	@cd frontend && bun run dev

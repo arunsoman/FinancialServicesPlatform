@@ -101,7 +101,17 @@ switch ($Command) {
 
     'infra-up' {
         Invoke-Compose @('up', '-d')
-        Start-Sleep -Seconds 3
+        for ($i = 0; $i -lt 30; $i++) {
+            & $CLI exec fsp-postgres pg_isready -U fsp -d fsp -q 2>$null
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 1
+        }
+        # least-privilege roles (#21): core's Flyway as fsp_core_owner, core as fsp_core_app,
+        # IdP as fsp_idp_app. Idempotent — also upgrades an existing volume.
+        Get-Content -Raw (Join-Path $ROOT 'infrastructure\db\fsp-platform-roles.sql') |
+            & $CLI exec -i fsp-postgres psql -v ON_ERROR_STOP=1 -q -U fsp -d fsp `
+                -v core_owner_pw=fsp_core_owner -v core_app_pw=fsp_core_app -v idp_app_pw=fsp_idp_app
+        if ($LASTEXITCODE -ne 0) { throw "least-privilege roles failed (infrastructure\db\fsp-platform-roles.sql)" }
         Invoke-Compose @('ps')
         break
     }

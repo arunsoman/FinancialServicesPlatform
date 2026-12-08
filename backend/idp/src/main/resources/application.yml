@@ -10,8 +10,9 @@ spring:
     name: fsp-idp
   datasource:
     url: ${FSP_DB_URL:jdbc:postgresql://localhost:5432/fsp}
-    username: ${FSP_DB_USER:fsp}
-    password: ${FSP_DB_PASSWORD:fsp}
+    # Least privilege (#21 Phase 1): identity tables only — the ledger is invisible to this role.
+    username: ${FSP_DB_USER:fsp_idp_app}
+    password: ${FSP_DB_PASSWORD:fsp_idp_app}
   jpa:
     hibernate:
       ddl-auto: validate

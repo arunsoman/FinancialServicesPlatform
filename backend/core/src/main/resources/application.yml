@@ -3,9 +3,10 @@ spring:
   application:
     name: fsp-core
   datasource:
-    url: jdbc:postgresql://localhost:5432/fsp
-    username: fsp
-    password: fsp
+    url: ${FSP_CORE_DB_URL:jdbc:postgresql://localhost:5432/fsp}
+    # Least privilege (#21 Phase 1): the runtime role reads/writes data only, never DDL.
+    username: ${FSP_CORE_DB_USER:fsp_core_app}
+    password: ${FSP_CORE_DB_PASSWORD:fsp_core_app}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
@@ -17,6 +18,9 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
+    # Migrations run as the schema owner — the only role allowed DDL (infrastructure/db/fsp-platform-roles.sql)
+    user: ${FSP_CORE_DB_OWNER:fsp_core_owner}
+    password: ${FSP_CORE_DB_OWNER_PASSWORD:fsp_core_owner}
     locations: classpath:db/migration,classpath:db/seed/system
     # Consolidated-away migrations stay in the install history (dev DBs) — missing files are intentional.
     # *:future keeps Flyway's default: an OLDER core boots on a NEWER schema, which is what a

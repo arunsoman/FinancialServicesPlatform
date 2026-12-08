@@ -180,3 +180,24 @@ with bounded attempts; reset requests answer 204 regardless of account existence
 codes or message text (AGENTS §2c). (⛏: SPA screens for the `MFA_REQUIRED` grant step
 and the `/#/reset` route; distributed rate-limit hardening beyond per-challenge caps;
 TOTP/WebAuthn as additional second factors.)
+
+## 8. Database least privilege (#21 Phase 1, ADR-0001)
+
+No service connects to Postgres as the superuser or as the owner of the tables it uses.
+
+| Role | Used by | May do |
+|---|---|---|
+| `fsp_core_owner` | core's Flyway only, at start-up | DDL; owns every core object |
+| `fsp_core_app` | core at runtime | `SELECT/INSERT/UPDATE/DELETE` on core data; `audit_log` is **append-only** (`INSERT`, `SELECT`); no DDL; no `flyway_schema_history` |
+| `fsp_idp_app` | IdP at runtime | identity tables only (`persons` read/update, `tenants`/`roles` read, `idp_*`, `oauth_clients`, MFA/reset rows, audit insert). **No ledger, journal, book, bank-account, invoice or approval table is visible to it.** |
+| *(none)* | BFF | holds no database credential |
+
+Other service databases (`fsp_psp`, `fsp_emi`, `fsp_plugin_*`) use their own roles. Those roles cannot connect to the core database `fsp`, because `CONNECT` is revoked from `PUBLIC`.
+
+**Sources:**
+- Roles are created by `infrastructure/db/fsp-platform-roles.sql`. It is run by the superuser, idempotently: on a fresh volume (initdb), by `make infra-up` locally, and by `deploy.sh` before core starts on servers.
+- Table grants come from core's `R__least_privilege_grants.sql`, run as the owner. That migration stops core if the roles are missing.
+
+**Proof:** `LeastPrivilegeRolesTest` runs the real script and migrations against Postgres 17, for both an existing and a fresh environment.
+
+Later #21 phases move the money tables into the `back_office` schema (Phase 2) and split core by plane (Phase 3). See `docs/adr/ADR-0001-trust-planes.md`.

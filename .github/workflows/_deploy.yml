@@ -68,6 +68,7 @@ jobs:
           cp "deploy/pipeline/env/$ENVIRONMENT.params" bundle/params.env
           cp .release/release.env bundle/release.env
           cp -r deploy/pipeline/scripts bundle/
+          mkdir -p bundle/db && cp infrastructure/db/fsp-platform-roles.sql bundle/db/   # least-privilege roles (#21)
           python3 deploy/pipeline/scripts/gen-plugins.py . bundle   # plugins from backend/plugins/*/
           echo "FSP_HOME=$(grep '^FSP_HOME=' bundle/params.env | cut -d= -f2)" >> "$GITHUB_ENV"
 

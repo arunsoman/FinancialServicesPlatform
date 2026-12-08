@@ -2,15 +2,8 @@
 spring:
   application:
     name: fsp-bff
-  session:
-    store-type: jdbc
-    jdbc:
-      initialize-schema: always
-  datasource:
-    url: jdbc:postgresql://localhost:5432/fsp
-    username: fsp
-    password: fsp
-    driver-class-name: org.postgresql.Driver
+  # The BFF keeps no state in Postgres and holds NO database credential (#21 Phase 1, least
+  # privilege). A JDBC session store, if added, gets its own role and schema — never `fsp`.
 
 server:
   port: 8080

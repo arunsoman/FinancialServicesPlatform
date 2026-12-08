@@ -27,4 +27,7 @@ dependencies {
     annotationProcessor("org.projectlombok:lombok")
 
     // spring-boot-starter-test is inherited from the root build (JUnit 5, Mockito, AssertJ)
+    // #21 Phase 1 proof: least-privilege roles checked against a real Postgres (LeastPrivilegeRolesTest)
+    testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
 }
