@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /** Transport-level idempotency record (AGENTS.md §2e). */
 @Entity
-@Table(name = "idempotency_records")
+@Table(name = "idempotency_records", schema = "engagement")
 public class IdempotencyRecord {
 
     public static final class State {

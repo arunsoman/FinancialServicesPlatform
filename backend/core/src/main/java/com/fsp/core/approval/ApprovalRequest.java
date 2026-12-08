@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /** Generic four-eyes request (V1 `approval_requests`). Evidence for every maker-checker decision. */
 @Entity
-@Table(name = "approval_requests")
+@Table(name = "approval_requests", schema = "engagement")
 public class ApprovalRequest {
 
     public static final class Status {

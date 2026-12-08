@@ -7,7 +7,7 @@ import jakarta.persistence.Table;
 
 /** Global append-only permission catalog. */
 @Entity
-@Table(name = "permissions")
+@Table(name = "permissions", schema = "engagement")
 public class Permission {
 
     @Id

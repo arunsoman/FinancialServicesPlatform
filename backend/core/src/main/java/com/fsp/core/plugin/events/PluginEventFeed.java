@@ -11,7 +11,7 @@ import java.util.UUID;
 /** Core-owned event feed (served through the gateway, §8). Core's dispatcher copies
  *  outbox events matching a plugin's subscriptions here. Payloads are minimal (no PII). */
 @Entity
-@Table(name = "plugin_event_feed")
+@Table(name = "plugin_event_feed", schema = "engagement")
 public class PluginEventFeed {
 
     @Id

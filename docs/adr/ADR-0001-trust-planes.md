@@ -102,8 +102,8 @@ The owner set the build order on 2026-12-09: #21 first, then #17 and #19. #21 §
 | `act_as_sessions` | Engagement | `engagement` | Back Office never honours act-as for money signing. |
 | `ui_widgets` | Engagement | `engagement` | |
 | `ui_layouts` | Engagement | `engagement` | |
-| `notifications` | Engagement | `engagement` | |
-| `push_subscriptions` | Engagement | `engagement` | |
+| `notifications` | Engagement | `fsp_notifications` | Already in its own Engagement schema. |
+| `push_subscriptions` | Engagement | `fsp_notifications` | Already in its own Engagement schema. |
 | `fsp_notifications.auth_dispatches` | Engagement | `fsp_notifications` | |
 | `fsp_notifications.notification_channel_prefs` | Engagement | `fsp_notifications` | |
 | `plugin_types` | Engagement | `engagement` | PSP and EMI plugin rows are registry metadata only. Money happens in `psp`/`emi`. |
@@ -183,12 +183,22 @@ Read paths that portals use today (balances, statements, invoice lists) move to 
 |---|---|
 | 0 · This ADR | Merged; every table above is in exactly one plane |
 | 1 · Database least privilege | A CI test connects as each app role: Engagement roles are denied `SELECT`/`UPDATE` on every Back Office table, and the IdP role cannot see the ledger |
-| 2 · Schema split by plane | A `pg_constraint` test fails on any cross-plane foreign key; row-count snapshot and rollback test |
+| 2 · Schema split by plane | A `pg_constraint` test fails on any cross-plane foreign key; row-count snapshot and rollback test. **Done:** `V45__plane_schemas.sql`, proven by `PlaneSchemaSplitTest` (see §8.1) |
 | 3 · Build-time plane | An Engagement jar contains no ledger classes; the wrong DB role, certificate or issuer stops start-up |
 | 4 · Separate identities | A customer-IdP token is rejected by every Back Office endpoint; staff cannot sign in without a passkey |
 | 5 · Command API + transaction signing | With a forged org maker+checker session and no signature, no money command succeeds |
 | 6 · Network + secrets | Back Office Postgres and TigerBeetle are unreachable from every Engagement container |
 | 7 · Red team | Every scenario in §7 fails to read or change transaction data |
+
+### 8.1 Phase 2 as built
+
+- `V45__plane_schemas.sql` moves every core table into `back_office`, `engagement` or `idp_customer` exactly as §5.1 says. The `fsp_notifications` tables stay where they are, and only `flyway_schema_history` stays in `public`.
+- The four tables §5.1 splits per plane (`approval_requests`, `audit_log`, `outbox_events`, `idempotency_records`) sit in `engagement` until Phase 3. Core is still one service, so a second copy would have no writer. The Back Office gets its own copies when its service is cut out.
+- **Cross-plane foreign keys removed.** The money tables that referenced `tenants` (`books`, `bank_accounts`, `invoices` buyer and seller, `invoice_number_seq`) now reference `back_office.tenant_registry`, with the same delete rule. `bank_accounts.approval_id` and `invoices.void_approval_id` keep their values but no longer have a foreign key; Phase 3 points them at `back_office.money_approvals`.
+- **`back_office.tenant_registry`** is the Back Office's own copy of tenants. For now a trigger on `engagement.tenants` keeps it current in the same transaction, which is needed because a tenant and its books are created together. Phase 3 replaces the trigger with a consumer of `Tenant.*` events, and #19 adds `money_active` and `bank_details_confirmed`. `back_office.money_actors` arrives with passkey signing in Phase 5, the first time the Back Office needs its own record of people.
+- **Unqualified table names still resolve.** `fsp-platform-roles.sql` sets `search_path` on the database and per role. The IdP's path leaves out `back_office`, where it has no access anyway. Running SQL therefore works unchanged, and an **older core after a tag rollback** finds every table. JPA entities name their schema explicitly, because Hibernate's `validate` only searches the first schema on the path. Flyway's history table is pinned to `public` with `spring.flyway.default-schema`.
+- **Rule for new migrations:** schema-qualify every object you create. `PlaneSchemaSplitTest.everyTableIsInTheSchemaOfItsPlane` fails on any table left in `public` or missing from §5.1.
+- **Break-glass undo:** `infrastructure/db/rollback/V45__plane_schemas.undo.sql` puts the old layout back, including the original foreign keys and Flyway history. It is tested both ways with row counts unchanged. An ordinary tag rollback does not need it.
 
 ## 9. Consequences
 

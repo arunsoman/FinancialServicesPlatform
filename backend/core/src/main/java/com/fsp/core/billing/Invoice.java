@@ -25,7 +25,7 @@ import java.util.UUID;
  * {@link InvoiceMath}; {@code paidMinor} only ever moves when a payment SUCCEEDS.
  */
 @Entity
-@Table(name = "invoices")
+@Table(name = "invoices", schema = "back_office")
 public class Invoice {
 
     public static final class Status {

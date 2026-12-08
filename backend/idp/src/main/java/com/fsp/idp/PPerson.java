@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /** Read-only projection of a canonical person — the credential store row owned by the IdP. */
 @Entity
-@Table(name = "persons")
+@Table(name = "persons", schema = "engagement")
 public class PPerson {
 
     @Id

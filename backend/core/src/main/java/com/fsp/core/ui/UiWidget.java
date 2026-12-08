@@ -14,7 +14,7 @@ import java.util.UUID;
  * the widget id — re-registering bumps the version under optimistic locking.
  */
 @Entity
-@Table(name = "ui_widgets")
+@Table(name = "ui_widgets", schema = "engagement")
 public class UiWidget {
 
     @Id

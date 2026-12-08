@@ -9,7 +9,7 @@ import java.util.UUID;
 
 /** Read-only projection of a tenant for policy resolution and token claims. */
 @Entity
-@Table(name = "tenants")
+@Table(name = "tenants", schema = "engagement")
 public class PTenant {
 
     @Id

@@ -12,7 +12,7 @@ import java.util.UUID;
  * ({@link BranchService}): PENDING (filed) → ACTIVE (approved) | REJECTED; ACTIVE → ARCHIVED (deleted).
  */
 @Entity
-@Table(name = "branches")
+@Table(name = "branches", schema = "engagement")
 public class Branch extends OrgUnit {
 
     public static final String PENDING = "PENDING";

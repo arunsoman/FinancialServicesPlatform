@@ -12,7 +12,7 @@ import java.util.UUID;
 
 /** One line of an invoice (V41 {@code invoice_lines}); immutable once written. */
 @Entity
-@Table(name = "invoice_lines")
+@Table(name = "invoice_lines", schema = "back_office")
 @IdClass(InvoiceLine.Key.class)
 public class InvoiceLine {
 

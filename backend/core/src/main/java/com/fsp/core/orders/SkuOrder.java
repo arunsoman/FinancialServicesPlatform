@@ -21,7 +21,7 @@ import org.hibernate.type.SqlTypes;
  * structurally impossible.
  */
 @Entity
-@Table(name = "sku_order")
+@Table(name = "sku_order", schema = "back_office")
 public class SkuOrder {
 
     /** Order lifecycle — mirrors the EMI charge states at every money boundary. */

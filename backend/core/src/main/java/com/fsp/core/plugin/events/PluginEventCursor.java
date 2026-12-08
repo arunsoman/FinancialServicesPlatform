@@ -9,7 +9,7 @@ import java.time.Instant;
 
 /** Ack cursor per plugin: last acknowledged seq in the feed. */
 @Entity
-@Table(name = "plugin_event_cursors")
+@Table(name = "plugin_event_cursors", schema = "engagement")
 public class PluginEventCursor {
 
     @Id

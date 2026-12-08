@@ -22,6 +22,9 @@ spring:
     user: ${FSP_CORE_DB_OWNER:fsp_core_owner}
     password: ${FSP_CORE_DB_OWNER_PASSWORD:fsp_core_owner}
     locations: classpath:db/migration,classpath:db/seed/system
+    # The history table lives in `public`. Pinned, because the database search_path starts with the
+    # plane schemas (#21 Phase 2) and Flyway would otherwise look for its history in `engagement`.
+    default-schema: public
     # Consolidated-away migrations stay in the install history (dev DBs) — missing files are intentional.
     # *:future keeps Flyway's default: an OLDER core boots on a NEWER schema, which is what a
     # tag rollback does (rollback.yml; migrations are expand/contract). Without it, rollback crashes.

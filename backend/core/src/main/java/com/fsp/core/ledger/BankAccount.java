@@ -21,7 +21,7 @@ import java.util.UUID;
  * it only names the destination; JEs/TB remain the only money path (AGENTS §3.5).
  */
 @Entity
-@Table(name = "bank_accounts")
+@Table(name = "bank_accounts", schema = "back_office")
 public class BankAccount {
 
     public static final class Status {

@@ -12,7 +12,7 @@ import java.util.UUID;
 /** Per-tenant activation of a plugin type. Four-eyes gated; state machine
  *  PENDING_APPROVAL → PROVISIONING → ACTIVE ⇄ SUSPENDED → DEACTIVATED (never deleted). */
 @Entity
-@Table(name = "plugin_installations",
+@Table(name = "plugin_installations", schema = "engagement",
     uniqueConstraints = @jakarta.persistence.UniqueConstraint(columnNames = {"plugin_code", "tenant_id"}))
 public class PluginInstallation {
 

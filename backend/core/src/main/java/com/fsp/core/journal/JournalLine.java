@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 @Entity
-@Table(name = "journal_lines")
+@Table(name = "journal_lines", schema = "back_office")
 public class JournalLine {
 
     @Id

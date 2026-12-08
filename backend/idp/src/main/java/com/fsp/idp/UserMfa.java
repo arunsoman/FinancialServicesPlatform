@@ -14,7 +14,7 @@ import java.util.UUID;
  * confirmation OTP sent through that very channel (possession proof).
  */
 @Entity
-@Table(name = "user_mfa")
+@Table(name = "user_mfa", schema = "idp_customer")
 public class UserMfa {
 
     public static final String EMAIL = "EMAIL";

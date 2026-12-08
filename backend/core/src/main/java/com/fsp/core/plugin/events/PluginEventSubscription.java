@@ -8,7 +8,7 @@ import jakarta.persistence.Table;
 /** Which events a plugin subscribes to (from its manifest). Core's dispatcher copies
  *  matching outbox events into plugin_event_feed. */
 @Entity
-@Table(name = "plugin_event_subscriptions")
+@Table(name = "plugin_event_subscriptions", schema = "engagement")
 @IdClass(PluginEventSubscription.Id.class)
 public class PluginEventSubscription {
 

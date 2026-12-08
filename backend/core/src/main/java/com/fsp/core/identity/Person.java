@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "persons")
+@Table(name = "persons", schema = "engagement")
 public class Person {
 
     @Id

@@ -12,7 +12,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
-@Table(name = "journal_entries")
+@Table(name = "journal_entries", schema = "back_office")
 public class JournalEntry {
 
     public static final class Status {

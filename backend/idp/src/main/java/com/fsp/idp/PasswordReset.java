@@ -17,7 +17,7 @@ import java.util.UUID;
  * capped; superseded/expired rows simply stop matching.
  */
 @Entity
-@Table(name = "password_resets")
+@Table(name = "password_resets", schema = "idp_customer")
 public class PasswordReset {
 
     @Id

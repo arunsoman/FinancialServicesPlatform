@@ -13,7 +13,7 @@ import java.util.UUID;
  *  platform-wide; four-eyes gates approval. Manifest stored verbatim + hashed.
  *  baseUrl is the plugin's gateway-facing base URL (used by the gateway for upstream routing). */
 @Entity
-@Table(name = "plugin_types",
+@Table(name = "plugin_types", schema = "engagement",
     uniqueConstraints = @jakarta.persistence.UniqueConstraint(columnNames = {"code", "version"}))
 public class PluginType {
 

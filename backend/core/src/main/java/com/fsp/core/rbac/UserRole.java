@@ -10,7 +10,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Entity
-@Table(name = "user_roles")
+@Table(name = "user_roles", schema = "engagement")
 @IdClass(UserRoleId.class)
 public class UserRole {
 

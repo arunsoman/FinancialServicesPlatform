@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /** Read/write projection of the tenant-scoped Identity Provider configuration (V6). */
 @Entity
-@Table(name = "idp_configs")
+@Table(name = "idp_configs", schema = "idp_customer")
 public class IdpConfig {
 
     @Id

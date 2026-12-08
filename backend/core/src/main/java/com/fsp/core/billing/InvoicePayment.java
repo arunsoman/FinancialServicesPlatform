@@ -17,7 +17,7 @@ import java.util.UUID;
  * amount so two payments can never together exceed the balance.
  */
 @Entity
-@Table(name = "invoice_payments")
+@Table(name = "invoice_payments", schema = "back_office")
 public class InvoicePayment {
 
     public static final class Method {

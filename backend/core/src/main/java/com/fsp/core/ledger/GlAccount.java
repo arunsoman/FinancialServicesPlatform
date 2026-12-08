@@ -8,7 +8,7 @@ import jakarta.persistence.Table;
 import java.util.UUID;
 
 @Entity
-@Table(name = "gl_accounts")
+@Table(name = "gl_accounts", schema = "back_office")
 public class GlAccount {
 
     @Id

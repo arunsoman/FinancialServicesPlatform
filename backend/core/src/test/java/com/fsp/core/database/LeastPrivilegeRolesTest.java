@@ -40,11 +40,14 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  */
 class LeastPrivilegeRolesTest {
 
-    /** Back Office tables in the core database (ADR-0001 §5.1). */
+    /** Back Office tables in the core database (ADR-0001 §5.1), in their schema since V45. */
     static final List<String> BACK_OFFICE_TABLES = List.of(
-        "books", "gl_accounts", "accounting_periods", "journal_entries", "journal_lines",
-        "bank_accounts", "invoices", "invoice_lines", "invoice_payments", "sku_order",
-        "approval_requests");
+        "back_office.books", "back_office.gl_accounts", "back_office.accounting_periods",
+        "back_office.journal_entries", "back_office.journal_lines", "back_office.bank_accounts",
+        "back_office.invoices", "back_office.invoice_lines", "back_office.invoice_payments",
+        "back_office.invoice_number_seq", "back_office.sku_order", "back_office.tenant_registry",
+        // not money, but nothing the IdP has any business reading
+        "engagement.approval_requests");
 
     static PostgreSQLContainer pg;
     static Path versionedOnly;
@@ -56,7 +59,7 @@ class LeastPrivilegeRolesTest {
             .withDatabaseName("fsp").withUsername("fsp").withPassword("fsp")
             .withCopyFileToContainer(MountableFile.forHostPath(rolesScript()), "/opt/fsp/db/fsp-platform-roles.sql");
         pg.start();
-        versionedOnly = copyWithoutGrants();
+        versionedOnly = preIssue21Migrations();
 
         // EXISTING environment: the old wiring — superuser runs every migration that existed before #21
         flyway("fsp", "fsp", "fsp", "filesystem:" + versionedOnly, "classpath:db/seed/system").migrate();
@@ -97,11 +100,13 @@ class LeastPrivilegeRolesTest {
         for (String db : List.of("fsp", "fsp_fresh")) {
             try (Connection idp = connect(db, "fsp_idp_app", "idp-pw");
                  var rs = idp.createStatement().executeQuery(
-                     "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")) {
+                     "SELECT table_schema || '.' || table_name FROM information_schema.tables "
+                     + "WHERE table_schema NOT IN ('pg_catalog', 'information_schema')")) {
                 List<String> visible = new ArrayList<>();
                 while (rs.next()) visible.add(rs.getString(1));
                 assertThat(visible).doesNotContainAnyElementsOf(BACK_OFFICE_TABLES)
-                    .contains("persons", "idp_refresh_tokens");
+                    .noneMatch(t -> t.startsWith("back_office."))
+                    .contains("engagement.persons", "idp_customer.idp_refresh_tokens");
             }
         }
     }
@@ -155,7 +160,7 @@ class LeastPrivilegeRolesTest {
                      var owners = c.createStatement().executeQuery("""
                          SELECT n.nspname || '.' || c.relname, pg_get_userbyid(c.relowner)
                            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                          WHERE n.nspname IN ('public','fsp_notifications')
+                          WHERE n.nspname IN ('public','fsp_notifications','back_office','engagement','idp_customer')
                             AND c.relkind IN ('r','p','v','m','S')
                             AND c.relname NOT ILIKE 'spring_session%'
                             AND pg_get_userbyid(c.relowner) <> 'fsp_core_owner'""")) {
@@ -218,11 +223,14 @@ class LeastPrivilegeRolesTest {
     }
 
     /** A real column of the table (read as the superuser), so an UPDATE probe fails on privilege, not on syntax. */
-    static String firstColumn(String db, String table) throws SQLException {
+    static String firstColumn(String db, String qualifiedTable) throws SQLException {
+        String[] st = qualifiedTable.split("\\.");
         try (Connection su = connect(db, "fsp", "fsp");
              var ps = su.prepareStatement("SELECT column_name FROM information_schema.columns "
-                 + "WHERE table_schema = 'public' AND table_name = ? ORDER BY ordinal_position LIMIT 1")) {
-            ps.setString(1, table);
+                 + "WHERE table_schema = ? AND table_name = ? ORDER BY ordinal_position LIMIT 1")) {
+            ps.setString(1, st[0]);
+            ps.setString(2, st[1]);
+            String table = qualifiedTable;
             try (var rs = ps.executeQuery()) {
                 assertThat(rs.next()).as("table " + table + " exists in " + db).isTrue();
                 return rs.getString(1);
@@ -240,6 +248,7 @@ class LeastPrivilegeRolesTest {
         return Flyway.configure()
             .dataSource(url, user, password)
             .locations(locations)
+            .defaultSchema("public")   // as spring.flyway.default-schema in core's application.yml
             .placeholders(java.util.Map.of("fspBootstrapPassword", "test-bootstrap"))
             .load();
     }
@@ -262,13 +271,19 @@ class LeastPrivilegeRolesTest {
         throw new IllegalStateException("infrastructure/db/fsp-platform-roles.sql not found");
     }
 
-    /** The versioned migrations as they existed before #21 (without the grants migration). */
-    static Path copyWithoutGrants() throws IOException, URISyntaxException {
+    /** The migrations as they existed before #21: V1–V44, without the grants migration. */
+    static Path preIssue21Migrations() throws IOException, URISyntaxException {
+        return migrationsUpTo(44, "pre21-migrations");
+    }
+
+    /** The versioned migrations up to and including {@code lastVersion}; no repeatables. */
+    static Path migrationsUpTo(int lastVersion, String dirPrefix) throws IOException, URISyntaxException {
         Path src = Path.of(LeastPrivilegeRolesTest.class.getResource("/db/migration").toURI());
-        Path dst = Files.createTempDirectory("pre21-migrations");
+        Path dst = Files.createTempDirectory(dirPrefix);
         try (Stream<Path> files = Files.list(src)) {
             for (Path f : (Iterable<Path>) files::iterator) {
-                if (!f.getFileName().toString().equals("R__least_privilege_grants.sql")) {
+                var m = java.util.regex.Pattern.compile("^V(\\d+)__.*\\.sql$").matcher(f.getFileName().toString());
+                if (m.matches() && Integer.parseInt(m.group(1)) <= lastVersion) {
                     Files.copy(f, dst.resolve(f.getFileName()));
                 }
             }

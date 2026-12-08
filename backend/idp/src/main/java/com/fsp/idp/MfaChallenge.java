@@ -16,7 +16,7 @@ import java.util.UUID;
  * attempt with a cooldown so a wrong-party login cannot spam the person's phone/mail.
  */
 @Entity
-@Table(name = "mfa_challenges")
+@Table(name = "mfa_challenges", schema = "idp_customer")
 public class MfaChallenge {
 
     public static final String LOGIN = "LOGIN";

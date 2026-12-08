@@ -12,7 +12,7 @@ import java.util.UUID;
 /** Readiness gate per installation (vision §6.6 gap G14). A plugin flips to ACTIVE only
  *  when every manifest gate reports ACTIVE. */
 @Entity
-@Table(name = "plugin_installation_gates")
+@Table(name = "plugin_installation_gates", schema = "engagement")
 @IdClass(PluginInstallationGate.Id.class)
 public class PluginInstallationGate {
 

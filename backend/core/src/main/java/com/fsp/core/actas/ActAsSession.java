@@ -17,7 +17,7 @@ import java.util.UUID;
  * homeTenantId is the person's own tenant — never the one they act as.
  */
 @Entity
-@Table(name = "act_as_sessions")
+@Table(name = "act_as_sessions", schema = "engagement")
 public class ActAsSession {
 
     @Id

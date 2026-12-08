@@ -36,7 +36,7 @@ SELECT format('GRANT CREATE ON DATABASE %I TO fsp_core_owner', current_database(
 -- 3 · Schema public: nobody but the owner creates objects ---------------------------------------
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT USAGE, CREATE ON SCHEMA public TO fsp_core_owner;
-GRANT USAGE ON SCHEMA public TO fsp_core_app, fsp_idp_app;
+GRANT USAGE ON SCHEMA public TO fsp_core_app;
 
 -- 4 · Hand every existing core object to fsp_core_owner -----------------------------------------
 -- Existing environments were created by the superuser. Spring Session leftovers (BFF, never core)
@@ -47,7 +47,7 @@ DECLARE
 BEGIN
     FOR obj IN
         SELECT n.nspname AS schema_name FROM pg_namespace n
-         WHERE n.nspname IN ('fsp_notifications')
+         WHERE n.nspname IN ('fsp_notifications', 'back_office', 'engagement', 'idp_customer')
            AND pg_get_userbyid(n.nspowner) <> 'fsp_core_owner'
     LOOP
         EXECUTE format('ALTER SCHEMA %I OWNER TO fsp_core_owner', obj.schema_name);
@@ -57,7 +57,7 @@ BEGIN
     FOR obj IN
         SELECT n.nspname AS s, c.relname AS r, c.relkind AS k
           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-         WHERE n.nspname IN ('public', 'fsp_notifications')
+         WHERE n.nspname IN ('public', 'fsp_notifications', 'back_office', 'engagement', 'idp_customer')
            AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
            AND c.relname NOT ILIKE 'spring_session%'
            AND pg_get_userbyid(c.relowner) <> 'fsp_core_owner'
@@ -72,7 +72,7 @@ BEGIN
     FOR obj IN
         SELECT n.nspname AS s, c.relname AS r
           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-         WHERE n.nspname IN ('public', 'fsp_notifications')
+         WHERE n.nspname IN ('public', 'fsp_notifications', 'back_office', 'engagement', 'idp_customer')
            AND c.relkind = 'S'
            AND c.relname NOT ILIKE 'spring_session%'
            AND pg_get_userbyid(c.relowner) <> 'fsp_core_owner'
@@ -86,7 +86,7 @@ BEGIN
     FOR obj IN
         SELECT p.oid::regprocedure AS sig, p.prokind AS k
           FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-         WHERE n.nspname IN ('public', 'fsp_notifications')
+         WHERE n.nspname IN ('public', 'fsp_notifications', 'back_office', 'engagement', 'idp_customer')
            AND pg_get_userbyid(p.proowner) <> 'fsp_core_owner'
            AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
     LOOP
@@ -98,7 +98,7 @@ BEGIN
     FOR obj IN
         SELECT n.nspname AS s, t.typname AS r, t.typtype AS k
           FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
-         WHERE n.nspname IN ('public', 'fsp_notifications')
+         WHERE n.nspname IN ('public', 'fsp_notifications', 'back_office', 'engagement', 'idp_customer')
            AND t.typtype IN ('e', 'd')
            AND pg_get_userbyid(t.typowner) <> 'fsp_core_owner'
            AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = t.oid AND d.deptype = 'e')
@@ -119,3 +119,19 @@ ALTER DEFAULT PRIVILEGES FOR ROLE fsp_core_owner
     GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO fsp_core_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE fsp_core_owner GRANT EXECUTE ON FUNCTIONS TO fsp_core_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE fsp_core_owner GRANT USAGE ON SCHEMAS TO fsp_core_app;
+
+-- 6 · Name resolution across the plane schemas (issue #21 Phase 2, ADR-0001 §5) -----------------------
+-- Core's tables live in back_office / engagement / idp_customer since V45. Code uses unqualified
+-- names, so each connection finds them through search_path. Set on the database too, so the
+-- superuser, psql sessions and an OLDER core after a tag rollback resolve the same way. A schema
+-- that does not exist yet (fresh database, before V45) is skipped by Postgres. Flyway pins its own
+-- history table to `public` (spring.flyway.default-schema).
+-- The IdP's path has no back_office: it has no USAGE there anyway.
+SELECT format('ALTER DATABASE %I SET search_path = engagement, back_office, idp_customer, public',
+              current_database())\gexec
+SELECT format('ALTER ROLE fsp_core_owner IN DATABASE %I SET search_path = engagement, back_office, idp_customer, public',
+              current_database())\gexec
+SELECT format('ALTER ROLE fsp_core_app IN DATABASE %I SET search_path = engagement, back_office, idp_customer, public',
+              current_database())\gexec
+SELECT format('ALTER ROLE fsp_idp_app IN DATABASE %I SET search_path = idp_customer, engagement',
+              current_database())\gexec

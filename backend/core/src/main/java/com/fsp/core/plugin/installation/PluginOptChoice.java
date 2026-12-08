@@ -11,7 +11,7 @@ import java.util.UUID;
 
 /** OPT_IN / OPT_OUT choice a tenant makes for a plugin whose ancestor uses INHERIT/OPT_IN policy. */
 @Entity
-@Table(name = "plugin_opt_choices")
+@Table(name = "plugin_opt_choices", schema = "engagement")
 @IdClass(PluginOptChoice.Id.class)
 public class PluginOptChoice {
 

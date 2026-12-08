@@ -16,7 +16,7 @@ import java.util.UUID;
  * {@code approval_requests} (OpType UI_LAYOUT_PUBLISH).
  */
 @Entity
-@Table(name = "ui_layouts")
+@Table(name = "ui_layouts", schema = "engagement")
 public class UiLayout {
 
     public static final class Status {

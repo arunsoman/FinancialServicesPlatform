@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /** Federated identity: (issuer, subject) → canonical person. Third-party IdPs link here. */
 @Entity
-@Table(name = "idp_identities")
+@Table(name = "idp_identities", schema = "idp_customer")
 public class IdpIdentity {
 
     @Id

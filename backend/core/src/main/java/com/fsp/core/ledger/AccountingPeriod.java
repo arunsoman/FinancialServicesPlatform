@@ -9,7 +9,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
-@Table(name = "accounting_periods")
+@Table(name = "accounting_periods", schema = "back_office")
 public class AccountingPeriod {
 
     @Id

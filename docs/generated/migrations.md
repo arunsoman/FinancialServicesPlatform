@@ -40,6 +40,7 @@ timeline
     V42 : drop signed portal delivery
     V43 : idp refresh tokens
     V44 : plugin release registration
+    V45 : plane schemas
 
-**Next free migration number: V45.**
+**Next free migration number: V46.**
 ```

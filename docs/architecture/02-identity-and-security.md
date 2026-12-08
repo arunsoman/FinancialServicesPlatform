@@ -200,4 +200,4 @@ Other service databases (`fsp_psp`, `fsp_emi`, `fsp_plugin_*`) use their own rol
 
 **Proof:** `LeastPrivilegeRolesTest` runs the real script and migrations against Postgres 17, for both an existing and a fresh environment.
 
-Later #21 phases move the money tables into the `back_office` schema (Phase 2) and split core by plane (Phase 3). See `docs/adr/ADR-0001-trust-planes.md`.
+Since #21 Phase 2 (`V45__plane_schemas.sql`) core's tables live in three schemas, one per plane: `back_office` for money, `engagement` for people and `idp_customer` for the customer IdP's tables. No foreign key crosses from one plane to the other. The IdP role has no access at all to `back_office`, and that schema is not even on its `search_path`. Code keeps using unqualified table names. JPA entities name their schema, and new migrations must schema-qualify what they create. Phase 3 splits core itself by plane. See `docs/adr/ADR-0001-trust-planes.md` §8.1.
