@@ -73,7 +73,10 @@ class PlaneSchemaSplitTest {
     /** Tables #21 creates after the move (schema-qualified: per-plane tables share a name). */
     static final java.util.Set<String> NEW_TABLES = java.util.Set.of(
         "back_office.tenant_registry",
-        "engagement.plane_event_inbox", "back_office.plane_event_inbox");
+        "engagement.plane_event_inbox", "back_office.plane_event_inbox",
+        // V47: the Back Office's own kernel tables and its directory of people (#21 Phase 3)
+        "back_office.approval_requests", "back_office.audit_log", "back_office.outbox_events",
+        "back_office.idempotency_records", "back_office.person_directory");
 
     /** Which plane a schema belongs to. Anything not listed is a failure, not a guess. */
     static final Map<String, String> PLANE = Map.of(
@@ -149,6 +152,13 @@ class PlaneSchemaSplitTest {
         expected.put("back_office.tenant_registry", countsBefore.get("public.tenants"));   // one row per tenant
         expected.put("engagement.plane_event_inbox", 0L);
         expected.put("back_office.plane_event_inbox", 0L);
+        // V47: the money approval moved to the Back Office, history included; everything else stayed
+        expected.put("engagement.approval_requests", countsBefore.get("public.approval_requests") - 1);
+        expected.put("back_office.approval_requests", 1L);
+        expected.put("back_office.audit_log", 0L);
+        expected.put("back_office.outbox_events", 0L);
+        expected.put("back_office.idempotency_records", 0L);
+        expected.put("back_office.person_directory", countsBefore.get("public.persons"));   // one row per person
         assertThat(countsAfter).isEqualTo(expected);
         assertThat(countsBefore.get("public.books")).isPositive();
         assertThat(countsBefore.get("public.bank_accounts")).isPositive();
@@ -171,6 +181,14 @@ class PlaneSchemaSplitTest {
                 while (rs.next()) emitted.add(rs.getString(1) + ":" + rs.getString(2) + ":" + rs.getString(3));
             }
             assertThat(emitted).containsExactly("INSERT:PENDING:Child Ltd", "UPDATE:ACTIVE:Child Ltd");
+        }
+        try (Connection bo = connect("fsp", "fsp_bo_app", "bo-pw"); Statement s = bo.createStatement()) {
+            UUID child;
+            try (Connection su = connect("fsp", "fsp", "fsp"); Statement q = su.createStatement();
+                 ResultSet rs = q.executeQuery("SELECT id FROM engagement.tenants WHERE legal_name = 'Child Ltd'")) {
+                rs.next();
+                child = rs.getObject(1, UUID.class);
+            }
             // the trigger no longer writes across planes: the registry learns only when the event is delivered
             try (ResultSet rs = s.executeQuery("SELECT count(*) FROM back_office.tenant_registry WHERE id = '" + child + "'")) {
                 rs.next();
@@ -179,17 +197,27 @@ class PlaneSchemaSplitTest {
             // and money rows still need the Back Office to know the tenant
             assertThatThrownBy(() -> s.executeUpdate("INSERT INTO books (id, tenant_id, name, currency, ledger_id) "
                     + "VALUES (gen_random_uuid(), '" + child + "', 'Too early', 'USD', 98)"))
-                .isInstanceOf(SQLException.class);
+                .satisfies(e -> assertThat(((SQLException) e).getSQLState()).isEqualTo("23503"));
         }
     }
 
     @Test
     void runningCodeStillResolvesUnqualifiedNames() throws SQLException {
         try (Connection core = connect("fsp", "fsp_core_app", "core-pw"); Statement s = core.createStatement()) {
-            s.executeQuery("SELECT count(*) FROM books").close();
             s.executeQuery("SELECT count(*) FROM persons").close();
+            s.executeQuery("SELECT count(*) FROM approval_requests").close();
             s.executeQuery("SELECT count(*) FROM oauth_clients").close();
             s.executeQuery("SELECT nextval('branch_code_seq')").close();
+            // Phase 3: back_office is on the path but not usable — the ledger simply is not there
+            assertThatThrownBy(() -> s.executeQuery("SELECT 1 FROM books"))
+                .satisfies(e -> assertThat(((SQLException) e).getSQLState()).isEqualTo("42P01"));
+        }
+        try (Connection bo = connect("fsp", "fsp_bo_app", "bo-pw"); Statement s = bo.createStatement()) {
+            s.executeQuery("SELECT count(*) FROM books").close();
+            s.executeQuery("SELECT count(*) FROM approval_requests").close();   // its own copy
+            s.executeQuery("SELECT count(*) FROM person_directory").close();
+            assertThatThrownBy(() -> s.executeQuery("SELECT 1 FROM persons"))
+                .satisfies(e -> assertThat(((SQLException) e).getSQLState()).isEqualTo("42P01"));
         }
         try (Connection idp = connect("fsp", "fsp_idp_app", "idp-pw"); Statement s = idp.createStatement()) {
             s.executeQuery("SELECT count(*) FROM persons").close();
@@ -215,7 +243,8 @@ class PlaneSchemaSplitTest {
         Map<String, Long> before = buildPreSplitEnvironmentWithMoney("fsp_undo");
         flyway("fsp_undo", "classpath:db/migration", "classpath:db/seed/system").migrate();
 
-        for (String undo : List.of("V46__plane_events.undo.sql", "V45__plane_schemas.undo.sql")) {
+        for (String undo : List.of("V47__back_office_kernel_tables.undo.sql", "V46__plane_events.undo.sql",
+                "V45__plane_schemas.undo.sql")) {
             ExecResult r = pg.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-q", "-U", "fsp_core_owner",
                 "-d", "fsp_undo", "-f", "/opt/fsp/db/rollback/" + undo);
             assertThat(r.getExitCode()).as(undo + ": " + r.getStderr()).isZero();
@@ -245,8 +274,10 @@ class PlaneSchemaSplitTest {
         // and forward again: the next #21 core start re-applies V45
         flyway("fsp_undo", "classpath:db/migration", "classpath:db/seed/system").migrate();
         Map<String, Long> redone = new TreeMap<>();
-        rowCounts("fsp_undo").forEach((q, n) -> redone.put(q.substring(q.indexOf('.') + 1), n));
+        // per-plane copies share a name: compare their sum with the single pre-split table
+        rowCounts("fsp_undo").forEach((q, n) -> redone.merge(q.substring(q.indexOf('.') + 1), n, Long::sum));
         assertThat(redone.remove("tenant_registry")).isEqualTo(before.get("public.tenants"));
+        assertThat(redone.remove("person_directory")).isEqualTo(before.get("public.persons"));
         assertThat(redone.remove("plane_event_inbox")).isZero();
         redone.remove("flyway_schema_history");
         Map<String, Long> expectedByName = new TreeMap<>();
@@ -263,7 +294,7 @@ class PlaneSchemaSplitTest {
      */
     static Map<String, Long> buildPreSplitEnvironmentWithMoney(String db) throws Exception {
         ExecResult r = pg.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-q", "-U", "fsp", "-d", db,
-            "-v", "core_owner_pw=owner-pw", "-v", "core_app_pw=core-pw", "-v", "idp_app_pw=idp-pw",
+            "-v", "core_owner_pw=owner-pw", "-v", "core_app_pw=core-pw", "-v", "idp_app_pw=idp-pw", "-v", "bo_app_pw=bo-pw",
             "-f", "/opt/fsp/db/fsp-platform-roles.sql");
         assertThat(r.getExitCode()).as("roles script: " + r.getStderr()).isZero();
         Path upTo44 = LeastPrivilegeRolesTest.migrationsUpTo(44, "pre-split");
@@ -288,9 +319,16 @@ class PlaneSchemaSplitTest {
             s.executeUpdate("INSERT INTO public.books (id, tenant_id, name, currency, ledger_id) VALUES "
                 + "(gen_random_uuid(), '" + sellerTenant + "', 'Seller USD', 'USD', 1), "
                 + "(gen_random_uuid(), '" + buyer + "', 'Buyer USD', 'USD', 2)");
+            // a payee still waiting for its checker: the money approval V47 moves to the Back Office
+            UUID approval = UUID.randomUUID();
+            UUID payee = UUID.randomUUID();
+            s.executeUpdate("INSERT INTO public.approval_requests (id, tenant_id, operation_type, target_resource_id, "
+                + "payload_hash, maker_id) VALUES ('" + approval + "', '" + sellerTenant + "', 'BANK_ACCOUNT_CREATE', '"
+                + payee + "', 'h', '" + person + "')");
             s.executeUpdate("INSERT INTO public.bank_accounts (id, tenant_id, holder_name, bank_code, branch_code, "
-                + "account_number, account_type, currency, status, maker_person_id) VALUES (gen_random_uuid(), '"
-                + sellerTenant + "', 'Seller Ltd', 'BANK', '001', '12345678', 'CURRENT', 'USD', 'ACTIVE', '" + person + "')");
+                + "account_number, account_type, currency, status, maker_person_id, approval_id) VALUES ('" + payee + "', '"
+                + sellerTenant + "', 'Seller Ltd', 'BANK', '001', '12345678', 'CURRENT', 'USD', 'PENDING_APPROVAL', '"
+                + person + "', '" + approval + "')");
             s.executeUpdate("INSERT INTO public.invoices (id, seller_tenant_id, buyer_tenant_id, currency, planned_issue_date, "
                 + "credit_days, subtotal_minor, tax_minor, total_minor, status, created_by) VALUES (gen_random_uuid(), '"
                 + sellerTenant + "', '" + buyer + "', 'USD', current_date, 30, 10000, 0, 10000, 'DRAFT', '" + person + "')");

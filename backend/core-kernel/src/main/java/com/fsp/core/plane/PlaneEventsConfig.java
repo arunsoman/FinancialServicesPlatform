@@ -10,9 +10,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 import java.util.List;
 
 /**
- * Wires the plane-event machinery. While both planes run in one process (before the split) the
- * transport calls this process's own receiver; once {@code fsp.plane.peer-url} is set it goes over
- * HTTP to the other plane's service.
+ * Wires the plane-event machinery. Since the split (#21 Phase 3.3) the planes are separate services:
+ * events go over HTTP to the other plane's {@code /internal/v1/plane-events}. With no
+ * {@code fsp.plane.peer-url} the events stay in the outbox and are retried with back-off — never lost,
+ * and the reason is visible in {@code plane_last_error}.
  */
 @Configuration
 @EnableConfigurationProperties(PlaneProperties.class)
@@ -21,14 +22,17 @@ public class PlaneEventsConfig {
     @Bean
     PlaneEventReceiver planeEventReceiver(JdbcTemplate jdbc, PlatformTransactionManager txManager,
                                           PlaneProperties props, List<PlaneEventHandler> handlers) {
-        return new PlaneEventReceiver(jdbc, txManager, props.peerInProcess() ? "back_office" : props.schema(), handlers);
+        return new PlaneEventReceiver(jdbc, txManager, props.schema(), handlers);
     }
 
     @Bean
-    PlaneEventTransport planeEventTransport(PlaneProperties props, PlaneEventReceiver receiver) {
-        return props.peerInProcess()
-            ? (source, batch) -> receiver.receive(source, batch)   // same source name as over HTTP: the inbox stays valid across the split
-            : new HttpPlaneEventTransport(props.peerUrl(), props.peerCredential());
+    PlaneEventTransport planeEventTransport(PlaneProperties props) {
+        if (!props.peerConfigured()) {
+            return (source, batch) -> {
+                throw new IllegalStateException("fsp.plane.peer-url is not set: events wait in the outbox");
+            };
+        }
+        return new HttpPlaneEventTransport(props.peerUrl(), props.peerCredential());
     }
 
     @Bean

@@ -11,23 +11,38 @@
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fsp_core_app')
-       OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fsp_idp_app') THEN
+       OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fsp_idp_app')
+       OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fsp_bo_app') THEN
         RAISE EXCEPTION 'least-privilege roles missing: run infrastructure/db/fsp-platform-roles.sql '
                         'as the database superuser first (make db-init locally; deploy.sh on servers)';
     END IF;
 
-    -- core runtime: data access on everything core owns, in every plane schema, never DDL.
-    -- (Phase 3 gives the Back Office its own role; until then core still spans both planes.)
-    GRANT USAGE ON SCHEMA public, engagement, back_office, idp_customer, fsp_notifications TO fsp_core_app;
+    -- core runtime (Engagement plane): data access on its own schemas, never DDL, and nothing at
+    -- all in back_office (#21 Phase 3 — the money tables belong to core-backoffice alone).
+    GRANT USAGE ON SCHEMA public, engagement, idp_customer, fsp_notifications TO fsp_core_app;
     GRANT SELECT, INSERT, UPDATE, DELETE
-       ON ALL TABLES IN SCHEMA public, engagement, back_office, idp_customer, fsp_notifications TO fsp_core_app;
+       ON ALL TABLES IN SCHEMA public, engagement, idp_customer, fsp_notifications TO fsp_core_app;
     GRANT USAGE, SELECT, UPDATE
-       ON ALL SEQUENCES IN SCHEMA public, engagement, back_office, idp_customer, fsp_notifications TO fsp_core_app;
+       ON ALL SEQUENCES IN SCHEMA public, engagement, idp_customer, fsp_notifications TO fsp_core_app;
+    REVOKE ALL ON ALL TABLES    IN SCHEMA back_office FROM fsp_core_app;
+    REVOKE ALL ON ALL SEQUENCES IN SCHEMA back_office FROM fsp_core_app;
+    REVOKE ALL ON ALL FUNCTIONS IN SCHEMA back_office FROM fsp_core_app;
+    REVOKE ALL ON SCHEMA back_office FROM fsp_core_app;
 
     -- audit is append-only at the database, not just in code (AGENTS.md §2.5)
     REVOKE UPDATE, DELETE, TRUNCATE ON engagement.audit_log FROM fsp_core_app;
     -- the migration history belongs to the owner alone
     REVOKE ALL ON public.flyway_schema_history FROM fsp_core_app;
+
+    -- core-backoffice runtime (Back Office plane): its own schema, nothing else. It learns about
+    -- tenants and people only from events (tenant_registry, person_directory).
+    REVOKE ALL ON ALL TABLES    IN SCHEMA public, engagement, idp_customer, fsp_notifications FROM fsp_bo_app;
+    REVOKE ALL ON ALL SEQUENCES IN SCHEMA public, engagement, idp_customer, fsp_notifications FROM fsp_bo_app;
+    REVOKE ALL ON SCHEMA public, engagement, idp_customer, fsp_notifications FROM fsp_bo_app;
+    GRANT USAGE ON SCHEMA back_office TO fsp_bo_app;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA back_office TO fsp_bo_app;
+    GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA back_office TO fsp_bo_app;
+    REVOKE UPDATE, DELETE, TRUNCATE ON back_office.audit_log FROM fsp_bo_app;
 
     -- IdP runtime: its own schema plus read access to people. The back_office schema is not even
     -- USAGE-granted, so no ledger, journal, bank account or invoice object is visible to the IdP.

@@ -59,9 +59,11 @@ public class CoreConfig implements WebMvcConfigurer {
 
     @Bean
     public FilterRegistrationBean<ActorContextFilter> actorContextFilter(
-            FspProperties props, com.fsp.core.plugin.authz.ActorAssertionService delegation) {
+            FspProperties props, com.fsp.core.plugin.authz.ActorAssertionService delegation,
+            com.fsp.core.plane.PlaneProperties plane) {
+        // the Back Office's credential opens only the peer paths (plane events, PDP) — #21 Phase 3
         FilterRegistrationBean<ActorContextFilter> reg = new FilterRegistrationBean<>(
-            new ActorContextFilter(props.getSecurity().getInternalCredential(), delegation));
+            new ActorContextFilter(props.getSecurity().getInternalCredential(), delegation, plane.inboundCredential()));
         reg.addUrlPatterns("/v1/*", "/internal/*");
         reg.setOrder(1);
         reg.setName("fsp-actor-context-filter");

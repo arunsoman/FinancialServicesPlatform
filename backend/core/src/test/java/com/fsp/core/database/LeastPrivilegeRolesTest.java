@@ -46,6 +46,9 @@ public class LeastPrivilegeRolesTest {
         "back_office.journal_entries", "back_office.journal_lines", "back_office.bank_accounts",
         "back_office.invoices", "back_office.invoice_lines", "back_office.invoice_payments",
         "back_office.invoice_number_seq", "back_office.sku_order", "back_office.tenant_registry",
+        // the Back Office's own kernel tables and people directory (V47, #21 Phase 3)
+        "back_office.approval_requests", "back_office.audit_log", "back_office.outbox_events",
+        "back_office.idempotency_records", "back_office.person_directory", "back_office.plane_event_inbox",
         // not money, but nothing the IdP has any business reading
         "engagement.approval_requests");
 
@@ -131,17 +134,61 @@ public class LeastPrivilegeRolesTest {
     void coreAppRoleWorksWithDataButNeverDdlAndAuditIsAppendOnly() throws SQLException {
         for (String db : List.of("fsp", "fsp_fresh")) {
             try (Connection core = connect(db, "fsp_core_app", "core-pw"); Statement s = core.createStatement()) {
-                s.executeQuery("SELECT 1 FROM journal_entries LIMIT 1").close();
                 s.executeQuery("SELECT 1 FROM persons LIMIT 1").close();
+                s.executeQuery("SELECT 1 FROM approval_requests LIMIT 1").close();
                 s.executeQuery("SELECT 1 FROM fsp_notifications.auth_dispatches LIMIT 1").close();
                 s.executeUpdate("INSERT INTO audit_log (action_type, resource_type, correlation_id) "
                     + "VALUES ('LEAST_PRIVILEGE_PROBE', 'TEST', 'probe')");
                 assertDenied(core, "UPDATE audit_log SET action_type = 'X' WHERE true");
                 assertDenied(core, "DELETE FROM audit_log WHERE true");
                 assertDenied(core, "CREATE TABLE sneaky (id int)");
-                assertDenied(core, "ALTER TABLE journal_entries ADD COLUMN sneaky int");
-                assertDenied(core, "DROP TABLE journal_lines");
+                assertDenied(core, "ALTER TABLE persons ADD COLUMN sneaky int");
+                assertDenied(core, "DROP TABLE branches");
                 assertDenied(core, "SELECT 1 FROM flyway_schema_history LIMIT 1");
+            }
+        }
+    }
+
+    /** #21 Phase 3: the Engagement service cannot read or change a single Back Office row. */
+    @Test
+    void coreAppRoleCannotReachTheBackOffice() throws SQLException {
+        for (String db : List.of("fsp", "fsp_fresh")) {
+            try (Connection core = connect(db, "fsp_core_app", "core-pw")) {
+                for (String table : BACK_OFFICE_TABLES) {
+                    if (!table.startsWith("back_office.")) continue;
+                    assertDenied(core, "SELECT 1 FROM " + table + " LIMIT 1");
+                    String col = firstColumn(db, table);
+                    assertDenied(core, "UPDATE " + table + " SET " + col + " = " + col + " WHERE false");
+                    assertDenied(core, "DELETE FROM " + table + " WHERE false");
+                }
+                // unqualified names on its search_path no longer find the ledger at all
+                assertThatThrownBy(() -> core.createStatement().executeQuery("SELECT 1 FROM journal_entries LIMIT 1"))
+                    .satisfies(e -> assertThat(((SQLException) e).getSQLState()).isEqualTo("42P01"));
+            }
+        }
+    }
+
+    /** #21 Phase 3: the Back Office service sees its own schema and nothing else. */
+    @Test
+    void backOfficeRoleSeesOnlyItsOwnSchema() throws SQLException {
+        for (String db : List.of("fsp", "fsp_fresh")) {
+            try (Connection bo = connect(db, "fsp_bo_app", "bo-pw"); Statement s = bo.createStatement()) {
+                s.executeQuery("SELECT 1 FROM journal_entries LIMIT 1").close();
+                s.executeQuery("SELECT 1 FROM back_office.books LIMIT 1").close();
+                s.executeQuery("SELECT 1 FROM person_directory LIMIT 1").close();
+                s.executeUpdate("UPDATE back_office.bank_accounts SET status = status WHERE false");
+                s.executeUpdate("INSERT INTO back_office.audit_log (action_type, resource_type, correlation_id) "
+                    + "VALUES ('LEAST_PRIVILEGE_PROBE', 'TEST', 'probe')");
+                assertDenied(bo, "UPDATE back_office.audit_log SET action_type = 'X' WHERE true");
+                assertDenied(bo, "DELETE FROM back_office.audit_log WHERE true");
+                assertDenied(bo, "CREATE TABLE back_office.sneaky (id int)");
+                assertDenied(bo, "ALTER TABLE back_office.journal_entries ADD COLUMN sneaky int");
+                for (String other : List.of("engagement.persons", "engagement.tenants", "engagement.roles",
+                        "engagement.user_roles", "engagement.approval_requests", "engagement.audit_log",
+                        "engagement.outbox_events", "idp_customer.oauth_clients", "idp_customer.idp_refresh_tokens",
+                        "fsp_notifications.auth_dispatches", "public.flyway_schema_history")) {
+                    assertDenied(bo, "SELECT 1 FROM " + other + " LIMIT 1");
+                }
             }
         }
     }
@@ -151,7 +198,7 @@ public class LeastPrivilegeRolesTest {
         try (Connection su = connect("fsp", "fsp", "fsp"); Statement s = su.createStatement()) {
             var rs = s.executeQuery("""
                 SELECT rolname FROM pg_roles
-                 WHERE rolname IN ('fsp_core_owner','fsp_core_app','fsp_idp_app')
+                 WHERE rolname IN ('fsp_core_owner','fsp_core_app','fsp_idp_app','fsp_bo_app')
                    AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls OR rolreplication)""");
             assertThat(rs.next()).as("an application role is privileged").isFalse();
 
@@ -189,6 +236,8 @@ public class LeastPrivilegeRolesTest {
         runRolesScript("fsp_fresh");
         idpRoleCannotReadOrChangeAnyBackOfficeTable();
         coreAppRoleWorksWithDataButNeverDdlAndAuditIsAppendOnly();
+        coreAppRoleCannotReachTheBackOffice();
+        backOfficeRoleSeesOnlyItsOwnSchema();
     }
 
     @Test
@@ -255,7 +304,7 @@ public class LeastPrivilegeRolesTest {
 
     static void runRolesScript(String db) throws IOException, InterruptedException {
         ExecResult r = pg.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-q", "-U", "fsp", "-d", db,
-            "-v", "core_owner_pw=owner-pw", "-v", "core_app_pw=core-pw", "-v", "idp_app_pw=idp-pw",
+            "-v", "core_owner_pw=owner-pw", "-v", "core_app_pw=core-pw", "-v", "idp_app_pw=idp-pw", "-v", "bo_app_pw=bo-pw",
             "-f", "/opt/fsp/db/fsp-platform-roles.sql");
         assertThat(r.getExitCode()).as("roles script on " + db + ": " + r.getStderr()).isZero();
     }

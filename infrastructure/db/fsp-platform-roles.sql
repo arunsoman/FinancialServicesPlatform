@@ -4,11 +4,13 @@
 -- Idempotent: safe on a fresh volume and on every deploy of an existing environment.
 --
 --   psql -v ON_ERROR_STOP=1 -U fsp -d fsp \
---        -v core_owner_pw=... -v core_app_pw=... -v idp_app_pw=... -f fsp-platform-roles.sql
+--        -v core_owner_pw=... -v core_app_pw=... -v idp_app_pw=... -v bo_app_pw=... -f fsp-platform-roles.sql
 --
 -- Roles (none is superuser, none can create roles or databases):
 --   fsp_core_owner  owns every core object; used ONLY by core's Flyway at start-up
---   fsp_core_app    core's runtime connection: data access only, never DDL, audit is append-only
+--   fsp_core_app    core's (Engagement plane) runtime connection: data access only, never DDL,
+--                   audit is append-only, and NO access to the back_office schema (#21 Phase 3)
+--   fsp_bo_app      core-backoffice's runtime connection: the back_office schema and nothing else
 --   fsp_idp_app     IdP's runtime connection: identity tables only — no ledger, journal, bank,
 --                   invoice or approval table is visible to it
 -- The BFF holds no database credential at all (it keeps no state in Postgres).
@@ -19,17 +21,19 @@
 SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', r.name, r.pw)
   FROM (VALUES ('fsp_core_owner', :'core_owner_pw'),
                ('fsp_core_app',   :'core_app_pw'),
-               ('fsp_idp_app',    :'idp_app_pw')) AS r(name, pw)
+               ('fsp_idp_app',    :'idp_app_pw'),
+               ('fsp_bo_app',     :'bo_app_pw')) AS r(name, pw)
  WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r.name)\gexec
 
 -- Whatever happened to these roles before, they are never privileged.
 ALTER ROLE fsp_core_owner NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
 ALTER ROLE fsp_core_app   NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
 ALTER ROLE fsp_idp_app    NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
+ALTER ROLE fsp_bo_app     NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
 
 -- 2 · Database: only the core roles may connect; only the owner may create schemas --------------
 SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', current_database())\gexec
-SELECT format('GRANT CONNECT, TEMPORARY ON DATABASE %I TO fsp_core_owner, fsp_core_app, fsp_idp_app',
+SELECT format('GRANT CONNECT, TEMPORARY ON DATABASE %I TO fsp_core_owner, fsp_core_app, fsp_idp_app, fsp_bo_app',
               current_database())\gexec
 SELECT format('GRANT CREATE ON DATABASE %I TO fsp_core_owner', current_database())\gexec
 
@@ -109,7 +113,8 @@ BEGIN
 END $$;
 
 -- 5 · Objects the owner creates later are readable/writable by the core app only ----------------
--- (R__least_privilege_grants.sql narrows audit_log to append-only and grants the IdP its tables.)
+-- (R__least_privilege_grants.sql then takes back_office away from it, gives back_office to
+--  fsp_bo_app, narrows audit_log to append-only and grants the IdP its tables.)
 ALTER DEFAULT PRIVILEGES FOR ROLE fsp_core_owner REVOKE ALL ON TABLES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES FOR ROLE fsp_core_owner REVOKE ALL ON SEQUENCES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES FOR ROLE fsp_core_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
@@ -134,4 +139,7 @@ SELECT format('ALTER ROLE fsp_core_owner IN DATABASE %I SET search_path = engage
 SELECT format('ALTER ROLE fsp_core_app IN DATABASE %I SET search_path = engagement, back_office, idp_customer, public',
               current_database())\gexec
 SELECT format('ALTER ROLE fsp_idp_app IN DATABASE %I SET search_path = idp_customer, engagement',
+              current_database())\gexec
+-- The Back Office sees its own schema only (#21 Phase 3).
+SELECT format('ALTER ROLE fsp_bo_app IN DATABASE %I SET search_path = back_office',
               current_database())\gexec

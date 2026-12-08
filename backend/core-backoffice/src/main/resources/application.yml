@@ -1,0 +1,61 @@
+spring:
+  application:
+    name: fsp-core-backoffice
+  datasource:
+    url: ${FSP_BO_DB_URL:jdbc:postgresql://localhost:5432/fsp}
+    # #21 Phase 3: its own role, the back_office schema and nothing else (fsp-platform-roles.sql)
+    username: ${FSP_BO_DB_USER:fsp_bo_app}
+    password: ${FSP_BO_DB_PASSWORD:fsp_bo_app}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        # the kernel's approval_requests / audit_log / outbox_events / idempotency_records: Back Office copies
+        default_schema: back_office
+        jdbc:
+          time_zone: UTC
+  flyway:
+    # The schema owner migrates the shared database from core (Flyway history in public, which this
+    # role cannot even see). Phase 6 gives the Back Office its own cluster and its own migrations.
+    enabled: false
+
+server:
+  port: 8091
+
+fsp:
+  plane:
+    name: backoffice
+    schema: back_office
+    # Kernel business routes (approvals, audit) live under the Back Office's own base: /v1/approvals
+    # stays Engagement's. The approvals inbox reads both (#21 §8.2 step 4).
+    api-base: /v1/backoffice
+    export-events: [MoneyApproval.CheckersNeeded, MoneyApproval.Resolved]
+    # Engagement (core): plane-event delivery and its PDP
+    peer-url: ${FSP_CORE_URL:http://localhost:8081}
+    # what core expects from the Back Office / what the Back Office expects from core
+    peer-credential: ${FSP_PLANE_CREDENTIAL_ENGAGEMENT:}
+    inbound-credential: ${FSP_PLANE_CREDENTIAL_BO:}
+  security:
+    # gateway → core-backoffice hop (per-target secret)
+    internal-credential: ${FSP_INTERNAL_CREDENTIAL_BO:}
+    emi-internal-credential: ${FSP_INTERNAL_CREDENTIAL_EMI:}
+  tigerbeetle:
+    cluster-id: 0
+    addresses: ${FSP_TB_ADDRESSES:127.0.0.1:3000}
+  orders:
+    emi-base-url: ${FSP_EMI_URL:http://localhost:8086}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    com.fsp: INFO
+  pattern:
+    console: "ts=%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX,UTC} level=%-5p traceId=%X{traceId} tenantId=%X{tenantId} userId=%X{userId} logger=%logger{36} msg=%replace(%m){'\n',' '} ex=%replace(%ex){'\n',' | '}%n"

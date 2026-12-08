@@ -39,24 +39,22 @@ server:
   port: 8081
 
 fsp:
-  # Trust plane (#21, ADR-0001 §8.2). Until core-backoffice is cut out both planes run in this
-  # process, so peer-url is blank and delivery is a direct call.
+  # Trust plane (#21, ADR-0001 §8.2). The Back Office is its own service (core-backoffice) since
+  # Phase 3.3: Engagement sends it tenant and person events, and answers its PDP questions.
   plane:
     name: engagement
     schema: engagement
-    export-events: [Tenant.StateChanged, Tenant.ChildCreated]
-    peer-url: ${FSP_PLANE_PEER_URL:}
-    peer-credential: ${FSP_PLANE_PEER_CREDENTIAL:}
+    api-base: /v1
+    export-events: [Tenant.StateChanged, Tenant.ChildCreated, Person.StateChanged]
+    peer-url: ${FSP_BO_URL:http://localhost:8091}
+    # what the Back Office expects from core / what core expects from the Back Office (per-target)
+    peer-credential: ${FSP_PLANE_CREDENTIAL_BO:}
+    inbound-credential: ${FSP_PLANE_CREDENTIAL_ENGAGEMENT:}
   security:
     internal-credential: ${FSP_INTERNAL_CREDENTIAL:}
-    # Outbound hop core→EMI carries EMI's secret (per-target credentials, red-team P0 fix)
-    emi-internal-credential: ${FSP_INTERNAL_CREDENTIAL_EMI:}
     # deploy → core: register the plugins a release ships (blank = endpoint closed)
     release-credential: ${FSP_RELEASE_CREDENTIAL:}
     default-person-password: ${FSP_PERSON_PASSWORD:fsp-person-2026}
-  tigerbeetle:
-    cluster-id: 0
-    addresses: "127.0.0.1:3000"
   idp:
     # Core → IdP internal hop for admin-initiated password reset (credential-gated).
     base-url: ${FSP_IDP_URL:http://localhost:8082}
@@ -67,10 +65,6 @@ fsp:
     # (tenant.act_as), strictly-below only, audited (ACT_AS_START/END). Safe as a shipped
     # default; switch off per environment if the operator wants it out.
     enabled: true
-  orders:
-    # Stage 4 SKU money (plan §7.1): core → EMI internal hop (money hands). Same env var
-    # the gateway uses for its EMI catalog — one knob per environment.
-    emi-base-url: ${FSP_EMI_URL:http://localhost:8086}
 
 management:
   endpoints:

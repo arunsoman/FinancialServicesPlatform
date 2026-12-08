@@ -39,14 +39,26 @@ public class ActorContextFilter extends OncePerRequestFilter {
 
     private final String expectedCredential;
     private final Delegation delegation;
+    private final String peerCredential;
 
     public ActorContextFilter(String expectedCredential) {
         this(expectedCredential, null);
     }
 
     public ActorContextFilter(String expectedCredential, Delegation delegation) {
+        this(expectedCredential, delegation, "");
+    }
+
+    /**
+     * @param peerCredential what the OTHER trust plane presents (#21 ADR-0001 §8.2). It opens only the
+     *                       peer paths ({@link com.fsp.core.plane.PlaneProperties#PEER_PATHS}), and
+     *                       the gateway's credential does not open those: each caller reaches only
+     *                       what it needs. Blank closes the peer paths.
+     */
+    public ActorContextFilter(String expectedCredential, Delegation delegation, String peerCredential) {
         this.expectedCredential = expectedCredential;
         this.delegation = delegation;
+        this.peerCredential = peerCredential == null ? "" : peerCredential;
     }
 
     @Override
@@ -55,6 +67,8 @@ public class ActorContextFilter extends OncePerRequestFilter {
 
         String path = request.getRequestURI();
         boolean protectedPath = path.startsWith("/v1/") || path.startsWith("/internal/");
+        boolean peerPath = com.fsp.core.plane.PlaneProperties.isPeerPath(path);
+        String expectedCredential = peerPath ? this.peerCredential : this.expectedCredential;
         if (protectedPath) {
             // Fail-closed: an unconfigured credential (blank) closes the internal plane entirely.
             if (expectedCredential == null || expectedCredential.isBlank()) {
@@ -88,7 +102,9 @@ public class ActorContextFilter extends OncePerRequestFilter {
             String tenantH = request.getHeader(TENANT_ID);
 
             Actor actor = null;
-            String actorTypeH = request.getHeader(ACTOR_TYPE);
+            // The other plane speaks for nobody: identity on its paths travels in the body, if at all.
+            if (peerPath) userIdH = tenantH = null;
+            String actorTypeH = peerPath ? null : request.getHeader(ACTOR_TYPE);
             Actor.ActorType type = actorTypeH == null ? Actor.ActorType.PERSON
                 : switch (actorTypeH.toUpperCase()) {
                     case "MACHINE" -> Actor.ActorType.MACHINE;

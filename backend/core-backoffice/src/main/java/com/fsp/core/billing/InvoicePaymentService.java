@@ -10,7 +10,7 @@ import com.fsp.core.ledger.BankAccountService;
 import com.fsp.core.orders.EmiMoneyClient;
 import com.fsp.core.orders.SkuOrderService;
 import com.fsp.core.outbox.OutboxService;
-import com.fsp.core.rbac.PermissionService;
+import com.fsp.core.common.Pdp;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -55,14 +55,14 @@ public class InvoicePaymentService {
     private final InvoicePaymentRepository payments;
     private final BankAccountRepository bankAccounts;
     private final EmiMoneyClient emi;
-    private final PermissionService permissions;
+    private final Pdp permissions;
     private final AuditService audit;
     private final OutboxService outbox;
     private final TransactionTemplate tx;
 
     public InvoicePaymentService(InvoiceService invoicesService, InvoiceRepository invoices,
                                  InvoicePaymentRepository payments, BankAccountRepository bankAccounts,
-                                 EmiMoneyClient emi, PermissionService permissions, AuditService audit,
+                                 EmiMoneyClient emi, Pdp permissions, AuditService audit,
                                  OutboxService outbox, PlatformTransactionManager txManager) {
         this.invoicesService = invoicesService;
         this.invoices = invoices;

@@ -6,9 +6,9 @@ import com.fsp.core.common.ApiException;
 import com.fsp.core.common.RequestCorrelation;
 import com.fsp.core.common.Uuid5;
 import com.fsp.core.outbox.OutboxService;
-import com.fsp.core.rbac.PermissionService;
-import com.fsp.core.tenant.Tenant;
-import com.fsp.core.tenant.TenantRepository;
+import com.fsp.core.common.Pdp;
+import com.fsp.core.backoffice.RegisteredTenant;
+import com.fsp.core.backoffice.RegisteredTenantRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,8 +30,8 @@ public class LedgerService {
     private final GlAccountRepository glAccountRepository;
     private final AccountingPeriodRepository periodRepository;
     private final TbService tbService;
-    private final PermissionService permissions;
-    private final TenantRepository tenantRepository;
+    private final Pdp permissions;
+    private final RegisteredTenantRepository tenantRepository;
     private final AuditService audit;
     private final OutboxService outbox;
     private final TransactionTemplate tx;
@@ -39,8 +39,8 @@ public class LedgerService {
     public LedgerService(BookRepository bookRepository,
                          GlAccountRepository glAccountRepository,
                          AccountingPeriodRepository periodRepository,
-                         TbService tbService, PermissionService permissions,
-                         TenantRepository tenantRepository, AuditService audit, OutboxService outbox,
+                         TbService tbService, Pdp permissions,
+                         RegisteredTenantRepository tenantRepository, AuditService audit, OutboxService outbox,
                          TransactionTemplate tx) {
         this.bookRepository = bookRepository;
         this.glAccountRepository = glAccountRepository;
@@ -56,8 +56,8 @@ public class LedgerService {
     /** Provision the default CoA template for the tenant's sub-type (PRD §6 endpoint). */
     @Transactional
     public List<GlAccount> provisionDefault(UUID tenantId, UUID bookId, Actor actor) {
-        Tenant tenant = tenantRepository.findById(tenantId)
-            .orElseThrow(() -> ApiException.notFound("TENANT_NOT_FOUND", "Tenant not found"));
+        RegisteredTenant tenant = tenantRepository.findById(tenantId)
+            .orElseThrow(() -> ApiException.notFound("TENANT_NOT_FOUND", "RegisteredTenant not found"));
         String template = tenant.subType == null || tenant.subType.isBlank() ? "GENERIC" : tenant.subType;
         return provisionTemplate(tenantId, bookId, actor, CoaTemplates.forTenant(template), template);
     }

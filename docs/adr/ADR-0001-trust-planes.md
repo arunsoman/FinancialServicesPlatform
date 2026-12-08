@@ -222,6 +222,23 @@ Steps (one commit each):
    - The jar manifest carries `FSP-Plane`. At start-up the service refuses to run if its database role, the schemas it can reach, the configured trusted issuer, or (once Phase 5 issues them) its workload certificate belong to the other plane.
    - A build test proves the Engagement jar has no `ledger`, `journal`, `billing` or `orders` classes.
 
+### 8.3 Phase 3 step 3 as built: the split
+
+- **Modules.** `backend/core-kernel` (library: `common`, `audit`, `outbox`, `idempotency`, `approval`, `catalog`, `plane`; package names unchanged), `backend/core` (Engagement) and `backend/core-backoffice` (Back Office: `ledger`, `journal`, `billing`, `orders`). Nothing in `core` imports Back Office code and nothing in `core-backoffice` depends on `:core`. The TigerBeetle client and the EMI money client exist only in `core-backoffice`.
+- **Database.** `V47__back_office_kernel_tables.sql` gives the Back Office its own `approval_requests`, `audit_log`, `outbox_events` and `idempotency_records`. It moves every money approval there, history included: `JE_POSTING`, `BANK_ACCOUNT_CREATE` and `INVOICE_VOID`. That lets `bank_accounts.approval_id` and `invoices.void_approval_id` have foreign keys again. Audit history stays where it was written.
+- **Roles.** The new role `fsp_bo_app` has `USAGE` on `back_office` only, and its `search_path` is `back_office`. `fsp_core_app` loses `back_office` entirely, so to core the ledger is not merely forbidden, it is not there (`42P01`). The kernel entities carry no schema; each app sets `hibernate.default_schema`. Migrations still run from core as `fsp_core_owner`, and core-backoffice runs no Flyway, until Phase 6 separates the clusters.
+- **People in the Back Office.** `back_office.person_directory` (id, tenant, username, full name, checker flag, status) is fed by `Person.StateChanged` from a trigger on `engagement.persons`. The checker flag only counts while the person is `ACTIVE`, and changes are ordered by outbox id. The trigger function is `SECURITY DEFINER`, so that the IdP (activation) needs no outbox grant.
+- **Notifications.** The Back Office's `ApprovalNotifier` writes `MoneyApproval.CheckersNeeded` and `MoneyApproval.Resolved` to its outbox, carrying ids only. Engagement delivers them to the checkers' inboxes with the usual `/approvals` link.
+- **Authorization.** `RemotePdp` asks core at `POST /internal/pdp/v1/check` (require, requireAny, requireClient, effective keys) and `POST /internal/pdp/v1/delegate` (a plugin's Path D assertion, verified where its replay budget lives). It is uncached and fails closed: `503 AUTHZ_UNAVAILABLE`.
+- **Act-as** is never honoured by the Back Office. An `X-Act-As` header is refused with `403 ACT_AS_NOT_HONOURED`, and core's PDP refuses an `ACTING` subject from the Back Office. A user who is acting as another tenant must leave the act-as session for money work.
+- **Credentials, per caller.** The gateway presents `FSP_INTERNAL_CREDENTIAL_BO` to the Back Office. Each plane has an inbound credential (`fsp.plane.inbound-credential`: `FSP_PLANE_CREDENTIAL_ENGAGEMENT`, `FSP_PLANE_CREDENTIAL_BO`) that opens only the peer paths, `/internal/v1/plane-events` and `/internal/pdp/**`. The gateway's credential does not open the peer paths, and the peer's does not open `/v1`.
+- **Routes.** The Back Office serves its kernel routes under `/v1/backoffice`: `/v1/backoffice/approvals/**` and `/v1/backoffice/tenants/{id}/audit`. Its money routes keep their paths (`/v1/tenants/{id}/books`, `…/journal-entries`, `…/bank-accounts`, `…/invoices`, `…/sku-orders`, `…/journal/intents`), so neither the portal nor the plugins change.
+- **Undo:** `infrastructure/db/rollback/V47__back_office_kernel_tables.undo.sql` moves the approvals back and appends the Back Office's audit rows to `engagement.audit_log`. It is tested as a chain: V47, then V46, then V45.
+- **Proof:**
+  - `LeastPrivilegeRolesTest.coreAppRoleCannotReachTheBackOffice` and `backOfficeRoleSeesOnlyItsOwnSchema`.
+  - `PlaneEventsFlowTest`, which runs each plane as its own role. It covers tenants, books, people, the IdP activating a person, and money-approval notifications.
+  - A live boot of core, core-backoffice and the IdP, where filing a payee, refusing the maker's self-approval, and the checker's approval and notification all run over HTTP.
+
 **Authorization in Phase 3.** The Back Office asks core's PDP (`/internal/authz/decide`), exactly as PSP and EMI do today; AGENTS.md makes core the sole PDP. Phase 4 adds the separate staff IdP. Phase 5 makes a PDP "allow" necessary but **not sufficient** for money: the Back Office also verifies a WebAuthn signature against a key that only it stores.
 
 ## 9. Consequences

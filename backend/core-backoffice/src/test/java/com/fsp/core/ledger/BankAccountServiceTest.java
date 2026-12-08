@@ -6,9 +6,9 @@ import com.fsp.core.audit.AuditService;
 import com.fsp.core.common.Actor;
 import com.fsp.core.common.ApiException;
 import com.fsp.core.common.KeyLocks;
-import com.fsp.core.identity.PersonRepository;
+import com.fsp.core.backoffice.PersonDirectory;
 import com.fsp.core.outbox.OutboxService;
-import com.fsp.core.rbac.PermissionService;
+import com.fsp.core.common.Pdp;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -30,8 +30,8 @@ import static org.mockito.Mockito.when;
 class BankAccountServiceTest {
 
     private BankAccountRepository rows;
-    private PersonRepository persons;
-    private PermissionService permissions;
+    private PersonDirectory persons;
+    private Pdp permissions;
     private ApprovalService approvals;
     private AuditService audit;
     private OutboxService outbox;
@@ -47,8 +47,8 @@ class BankAccountServiceTest {
     @BeforeEach
     void setUp() {
         rows = Mockito.mock(BankAccountRepository.class);
-        persons = Mockito.mock(PersonRepository.class);
-        permissions = Mockito.mock(PermissionService.class);
+        persons = Mockito.mock(PersonDirectory.class);
+        permissions = Mockito.mock(Pdp.class);
         approvals = Mockito.mock(ApprovalService.class);
         audit = Mockito.mock(AuditService.class);
         outbox = Mockito.mock(OutboxService.class);

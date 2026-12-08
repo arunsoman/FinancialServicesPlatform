@@ -6,9 +6,9 @@ import com.fsp.core.audit.AuditService;
 import com.fsp.core.common.Actor;
 import com.fsp.core.common.ApiException;
 import com.fsp.core.outbox.OutboxService;
-import com.fsp.core.rbac.PermissionService;
-import com.fsp.core.tenant.Tenant;
-import com.fsp.core.tenant.TenantRepository;
+import com.fsp.core.common.Pdp;
+import com.fsp.core.backoffice.RegisteredTenant;
+import com.fsp.core.backoffice.RegisteredTenantRepository;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -66,8 +66,8 @@ public class InvoiceService {
     private final InvoiceRepository invoices;
     private final InvoiceLineRepository lines;
     private final InvoicePaymentRepository payments;
-    private final TenantRepository tenants;
-    private final PermissionService permissions;
+    private final RegisteredTenantRepository tenants;
+    private final Pdp permissions;
     private final ApprovalService approvals;
     private final AuditService audit;
     private final OutboxService outbox;
@@ -75,13 +75,13 @@ public class InvoiceService {
 
     @org.springframework.beans.factory.annotation.Autowired
     public InvoiceService(InvoiceRepository invoices, InvoiceLineRepository lines, InvoicePaymentRepository payments,
-                          TenantRepository tenants, PermissionService permissions, ApprovalService approvals,
+                          RegisteredTenantRepository tenants, Pdp permissions, ApprovalService approvals,
                           AuditService audit, OutboxService outbox) {
         this(invoices, lines, payments, tenants, permissions, approvals, audit, outbox, Clock.systemUTC());
     }
 
     InvoiceService(InvoiceRepository invoices, InvoiceLineRepository lines, InvoicePaymentRepository payments,
-                   TenantRepository tenants, PermissionService permissions, ApprovalService approvals,
+                   RegisteredTenantRepository tenants, Pdp permissions, ApprovalService approvals,
                    AuditService audit, OutboxService outbox, Clock clock) {
         this.invoices = invoices;
         this.lines = lines;
@@ -105,7 +105,7 @@ public class InvoiceService {
     public InvoiceDtos.InvoicePage list(UUID tenantId, Actor actor, String direction, String status, String q,
                                         Integer page, Integer size, String sort) {
         permissions.require(actor, "invoice.view", tenantId);
-        Tenant org = org(tenantId);
+        RegisteredTenant org = org(tenantId);
         String dir = direction(direction);
         int p = page == null || page < 0 ? 0 : page;
         int s = size == null || size < 1 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
@@ -122,7 +122,7 @@ public class InvoiceService {
     @Transactional(readOnly = true)
     public InvoiceDtos.InvoiceTotals totals(UUID tenantId, Actor actor, String direction) {
         permissions.require(actor, "invoice.view", tenantId);
-        Tenant org = org(tenantId);
+        RegisteredTenant org = org(tenantId);
         String dir = direction(direction);
         LocalDate today = today();
         InvoiceRepository.Totals t = invoices.totals(org.id, dir, org.hierarchyPath + "/%", TOTALS_CURRENCY,
@@ -151,16 +151,16 @@ public class InvoiceService {
 
     static final int MAX_COUNTERPARTIES = 200;
 
-    private List<Tenant> network(Tenant org) {
-        List<Tenant> out = new ArrayList<>();
+    private List<RegisteredTenant> network(RegisteredTenant org) {
+        List<RegisteredTenant> out = new ArrayList<>();
         if (org.parentTenantId != null) tenants.findById(org.parentTenantId).filter(InvoiceService::tradable).ifPresent(out::add);
         tenants.findByParentTenantId(org.id, PageRequest.of(0, MAX_COUNTERPARTIES, Sort.by("legalName", "id")))
             .getContent().stream().filter(InvoiceService::tradable).forEach(out::add);
-        out.sort(Comparator.comparing((Tenant t) -> Objects.requireNonNullElse(t.legalName, "")).thenComparing(t -> t.id));
+        out.sort(Comparator.comparing((RegisteredTenant t) -> Objects.requireNonNullElse(t.legalName, "")).thenComparing(t -> t.id));
         return out;
     }
 
-    private static boolean tradable(Tenant t) {
+    private static boolean tradable(RegisteredTenant t) {
         return "TENANT".equals(t.type) && "ACTIVE".equals(t.status);
     }
 
@@ -170,7 +170,7 @@ public class InvoiceService {
     public InvoiceDtos.InvoiceView create(UUID tenantId, Actor maker, InvoiceDtos.NewInvoice in) {
         permissions.require(maker, "invoice.create", tenantId);
         requirePerson(maker);
-        Tenant seller = org(tenantId);
+        RegisteredTenant seller = org(tenantId);
         if (in == null) throw ApiException.badRequest("BODY_INVALID", "Request body required");
         List<String> errors = new ArrayList<>();
         String currency = in.currency() == null ? "" : in.currency().trim().toUpperCase(Locale.ROOT);
@@ -412,7 +412,7 @@ public class InvoiceService {
 
     // ============================================================ helpers shared with payments
 
-    Tenant org(UUID tenantId) {
+    RegisteredTenant org(UUID tenantId) {
         return tenants.findById(tenantId)
             .orElseThrow(() -> ApiException.notFound("TENANT_NOT_FOUND", "Organization not found"));
     }
@@ -431,7 +431,7 @@ public class InvoiceService {
     }
 
     /** Seller, buyer (not a draft), or an ancestor of either party (not a draft). */
-    Invoice visible(Tenant org, UUID invoiceId) {
+    Invoice visible(RegisteredTenant org, UUID invoiceId) {
         Invoice inv = invoices.findById(invoiceId).orElseThrow(InvoiceService::notFound);
         if (inv.sellerTenantId.equals(org.id)) return inv;
         if (Invoice.Status.DRAFT.equals(inv.status)) throw notFound();
@@ -553,7 +553,7 @@ public class InvoiceService {
         return "%" + t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     }
 
-    static Specification<Invoice> listSpec(Tenant org, String direction, StatusFilter status, String like, LocalDate today) {
+    static Specification<Invoice> listSpec(RegisteredTenant org, String direction, StatusFilter status, String like, LocalDate today) {
         return (root, query, cb) -> {
             List<Predicate> where = new ArrayList<>();
             switch (direction) {
@@ -564,7 +564,7 @@ public class InvoiceService {
                 }
                 default -> { // ALL: either party inside the org's subtree; drafts stay the seller's
                     Subquery<UUID> subtree = query.subquery(UUID.class);
-                    Root<Tenant> t = subtree.from(Tenant.class);
+                    Root<RegisteredTenant> t = subtree.from(RegisteredTenant.class);
                     subtree.select(t.get("id")).where(cb.or(
                         cb.equal(t.get("id"), org.id),
                         cb.like(t.get("hierarchyPath"), org.hierarchyPath + "/%")));
@@ -576,7 +576,7 @@ public class InvoiceService {
             if (status.overdue()) where.add(cb.lessThan(root.<LocalDate>get("dueDate"), today));
             if (like != null) {
                 Subquery<UUID> named = query.subquery(UUID.class);
-                Root<Tenant> t = named.from(Tenant.class);
+                Root<RegisteredTenant> t = named.from(RegisteredTenant.class);
                 named.select(t.get("id")).where(cb.like(cb.lower(cb.coalesce(t.<String>get("legalName"), "")), like, '\\'));
                 where.add(cb.or(
                     cb.like(cb.lower(cb.coalesce(root.<String>get("number"), "")), like, '\\'),

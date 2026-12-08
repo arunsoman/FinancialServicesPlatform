@@ -17,8 +17,6 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-flyway")
     runtimeOnly("org.postgresql:postgresql")
 
-    // TigerBeetle client (must match server 0.17.9)
-    implementation("com.tigerbeetle:tigerbeetle-java:0.17.9")
 
     // Cryptography for audit hashes / tokens
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")

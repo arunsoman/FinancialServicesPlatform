@@ -6,7 +6,7 @@ import com.fsp.core.audit.AuditService;
 import com.fsp.core.common.Actor;
 import com.fsp.core.common.ApiException;
 import com.fsp.core.common.KeyLocks;
-import com.fsp.core.config.FspProperties;
+import com.fsp.core.backoffice.BackOfficeProperties;
 
 import com.fsp.core.ledger.AccountingPeriodRepository;
 import com.fsp.core.ledger.BookRepository;
@@ -14,7 +14,7 @@ import com.fsp.core.ledger.GlAccountRepository;
 import com.fsp.core.ledger.TbResult;
 import com.fsp.core.ledger.TbService;
 import com.fsp.core.outbox.OutboxService;
-import com.fsp.core.rbac.PermissionService;
+import com.fsp.core.common.Pdp;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,22 +42,22 @@ public class JournalService {
     private final GlAccountRepository glAccountRepository;
     private final AccountingPeriodRepository periodRepository;
     private final TbService tbService;
-    private final PermissionService permissions;
+    private final Pdp permissions;
     private final AuditService audit;
     private final OutboxService outbox;
     private final JournalTx journalTx;
     private final ApprovalService approvalService;
     private final KeyLocks keyLocks;
-    private final FspProperties props;
+    private final BackOfficeProperties props;
 
     public JournalService(JournalEntryRepository entryRepository,
                           JournalLineRepository lineRepository,
                           BookRepository bookRepository,
                           GlAccountRepository glAccountRepository,
                           AccountingPeriodRepository periodRepository,
-                          TbService tbService, PermissionService permissions,
+                          TbService tbService, Pdp permissions,
                           AuditService audit, OutboxService outbox, JournalTx journalTx,
-                          ApprovalService approvalService, KeyLocks keyLocks, FspProperties props) {
+                          ApprovalService approvalService, KeyLocks keyLocks, BackOfficeProperties props) {
         this.entryRepository = entryRepository;
         this.lineRepository = lineRepository;
         this.bookRepository = bookRepository;

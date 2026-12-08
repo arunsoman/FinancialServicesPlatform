@@ -6,15 +6,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class FspProperties {
 
     private final Security security = new Security();
-    private final TigerBeetle tigerbeetle = new TigerBeetle();
-    private final Journal journal = new Journal();
     private final Push push = new Push();
     private final Email email = new Email();
     private final Sms sms = new Sms();
 
     public Security getSecurity() { return security; }
-    public TigerBeetle getTigerBeetle() { return tigerbeetle; }
-    public Journal getJournal() { return journal; }
     public Push getPush() { return push; }
     public Email getEmail() { return email; }
     public Sms getSms() { return sms; }
@@ -24,13 +20,9 @@ public class FspProperties {
         // operator injects this service's secret via env (FSP_INTERNAL_CREDENTIAL for core).
         // Callers (gateway, recon-worker) each carry a per-target secret; see AGENTS §1.4.
         private String internalCredential = "";
-        /** Outbound hop core→EMI carries EMI's secret (per-target credentials). */
-        private String emiInternalCredential = "";
 
         public String getInternalCredential() { return internalCredential; }
         public void setInternalCredential(String v) { this.internalCredential = v; }
-        public String getEmiInternalCredential() { return emiInternalCredential; }
-        public void setEmiInternalCredential(String v) { this.emiInternalCredential = v; }
         /** Held ONLY by the deploy (never by the gateway/BFF): opens POST /internal/release/plugins,
          *  the "plugins ship as code" registration (docs/plugin-registration.md). Blank = closed. */
         private String releaseCredential = "";
@@ -46,24 +38,6 @@ public class FspProperties {
 
         public String getDefaultPersonPassword() { return defaultPersonPassword; }
         public void setDefaultPersonPassword(String v) { this.defaultPersonPassword = v; }
-    }
-
-    public static class TigerBeetle {
-        private int clusterId = 0;
-        private String addresses = "127.0.0.1:3000";
-
-        public int getClusterId() { return clusterId; }
-        public void setClusterId(int v) { this.clusterId = v; }
-        public String getAddresses() { return addresses; }
-        public void setAddresses(String v) { this.addresses = v; }
-    }
-
-    /** Test hooks for the uncertain-commit recovery harness (never true in prod). */
-    public static class Journal {
-        private boolean forceUnknown = false;
-
-        public boolean isForceUnknown() { return forceUnknown; }
-        public void setForceUnknown(boolean v) { this.forceUnknown = v; }
     }
 
     /** F-12 push notifications (docs/architecture/12-notifications-and-push.md). Channel

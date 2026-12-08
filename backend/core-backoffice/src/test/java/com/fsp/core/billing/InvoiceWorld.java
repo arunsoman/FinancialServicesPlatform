@@ -5,9 +5,9 @@ import com.fsp.core.approval.ApprovalService;
 import com.fsp.core.audit.AuditService;
 import com.fsp.core.common.Actor;
 import com.fsp.core.outbox.OutboxService;
-import com.fsp.core.rbac.PermissionService;
-import com.fsp.core.tenant.Tenant;
-import com.fsp.core.tenant.TenantRepository;
+import com.fsp.core.common.Pdp;
+import com.fsp.core.backoffice.RegisteredTenant;
+import com.fsp.core.backoffice.RegisteredTenantRepository;
 import org.mockito.Mockito;
 import org.springframework.data.domain.PageImpl;
 
@@ -34,10 +34,10 @@ import static org.mockito.Mockito.when;
 final class InvoiceWorld {
 
     static final LocalDate TODAY = LocalDate.of(2026, 11, 24);
-    static final Tenant ROOT = tenant("00000000-0000-0000-0000-000000000001", null, "PLATFORM", "FSP Platform");
-    static final Tenant SELLER = tenant("00000000-0000-0000-0000-0000000000a1", ROOT, "TENANT", "Namib Distributors");
-    static final Tenant BUYER = tenant("00000000-0000-0000-0000-0000000000b1", SELLER, "TENANT", "Swakop Wholesale");
-    static final Tenant OUTSIDER = tenant("00000000-0000-0000-0000-0000000000c1", ROOT, "TENANT", "Elsewhere Ltd");
+    static final RegisteredTenant ROOT = tenant("00000000-0000-0000-0000-000000000001", null, "PLATFORM", "FSP Platform");
+    static final RegisteredTenant SELLER = tenant("00000000-0000-0000-0000-0000000000a1", ROOT, "TENANT", "Namib Distributors");
+    static final RegisteredTenant BUYER = tenant("00000000-0000-0000-0000-0000000000b1", SELLER, "TENANT", "Swakop Wholesale");
+    static final RegisteredTenant OUTSIDER = tenant("00000000-0000-0000-0000-0000000000c1", ROOT, "TENANT", "Elsewhere Ltd");
 
     static final Actor SELLER_ADMIN = new Actor(UUID.randomUUID(), "seller-admin", SELLER.id, Actor.ActorType.PERSON, null);
     static final Actor SELLER_CHECKER = new Actor(UUID.randomUUID(), "seller-checker", SELLER.id, Actor.ActorType.PERSON, null);
@@ -51,18 +51,18 @@ final class InvoiceWorld {
     final InvoiceRepository invoices = Mockito.mock(InvoiceRepository.class);
     final InvoiceLineRepository lines = Mockito.mock(InvoiceLineRepository.class);
     final InvoicePaymentRepository payments = Mockito.mock(InvoicePaymentRepository.class);
-    final TenantRepository tenants = Mockito.mock(TenantRepository.class);
-    final PermissionService permissions = Mockito.mock(PermissionService.class);
+    final RegisteredTenantRepository tenants = Mockito.mock(RegisteredTenantRepository.class);
+    final Pdp permissions = Mockito.mock(Pdp.class);
     final ApprovalService approvals = Mockito.mock(ApprovalService.class);
     final AuditService audit = Mockito.mock(AuditService.class);
     final OutboxService outbox = Mockito.mock(OutboxService.class);
     final InvoiceService service;
 
     InvoiceWorld() {
-        Map<UUID, Tenant> all = Map.of(ROOT.id, ROOT, SELLER.id, SELLER, BUYER.id, BUYER, OUTSIDER.id, OUTSIDER);
+        Map<UUID, RegisteredTenant> all = Map.of(ROOT.id, ROOT, SELLER.id, SELLER, BUYER.id, BUYER, OUTSIDER.id, OUTSIDER);
         when(tenants.findById(any())).thenAnswer(i -> Optional.ofNullable(all.get((UUID) i.getArgument(0))));
         when(tenants.findAllById(any())).thenAnswer(i -> {
-            List<Tenant> out = new ArrayList<>();
+            List<RegisteredTenant> out = new ArrayList<>();
             for (Object id : (Iterable<?>) i.getArgument(0)) if (all.containsKey(id)) out.add(all.get(id));
             return out;
         });
@@ -73,7 +73,7 @@ final class InvoiceWorld {
         when(invoices.saveAndFlush(any())).thenAnswer(i -> save(i.getArgument(0)));
         when(invoices.nextNumber(any(), Mockito.anyInt())).thenAnswer(i -> nextNumber++);
         when(invoices.inSubtree(any(), any(), any())).thenAnswer(i -> {
-            Tenant t = all.get((UUID) i.getArgument(0));
+            RegisteredTenant t = all.get((UUID) i.getArgument(0));
             String path = i.getArgument(1);
             return t != null && (t.hierarchyPath.equals(path) || t.hierarchyPath.startsWith(path + "/"));
         });
@@ -150,8 +150,8 @@ final class InvoiceWorld {
         return service.issue(SELLER.id, SELLER_ADMIN, d.invoiceId(), new InvoiceDtos.IssueRequest(d.version()));
     }
 
-    private static Tenant tenant(String id, Tenant parent, String type, String name) {
-        Tenant t = new Tenant();
+    private static RegisteredTenant tenant(String id, RegisteredTenant parent, String type, String name) {
+        RegisteredTenant t = new RegisteredTenant();
         t.id = UUID.fromString(id);
         t.parentTenantId = parent == null ? null : parent.id;
         t.hierarchyPath = (parent == null ? "" : parent.hierarchyPath) + "/" + id;

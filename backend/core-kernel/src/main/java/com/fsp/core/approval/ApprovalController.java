@@ -30,7 +30,7 @@ public class ApprovalController {
 
     /** GET /v1/approvals?tenantId=...&status=PENDING_CHECKER&operationType=UI_LAYOUT_PUBLISH&size? — bounded (guide §4A). */
     @FspOperation(id = "approval.queue.read", component = "approval", title = "View approval queue")
-    @GetMapping("/v1/approvals")
+    @GetMapping("${fsp.plane.api-base:/v1}/approvals")
     public List<ApprovalDtos.QueueView> queue(jakarta.servlet.http.HttpServletRequest request,
                                               @RequestParam("tenantId") UUID tenantId,
                                               @RequestParam(value = "status", required = false) String status,
@@ -43,7 +43,7 @@ public class ApprovalController {
 
     /** GET /v1/approvals/{id} — one request, with this caller's canDecide/blockedReason. */
     @FspOperation(id = "approval.read", component = "approval", title = "View one approval request")
-    @GetMapping("/v1/approvals/{id}")
+    @GetMapping("${fsp.plane.api-base:/v1}/approvals/{id}")
     public ApprovalDtos.QueueView one(jakarta.servlet.http.HttpServletRequest request, @PathVariable UUID id) {
         return approvalService.viewById(id, actor(request));
     }
@@ -51,7 +51,7 @@ public class ApprovalController {
     /** POST /v1/approvals — open a GENERIC evidence request (domain flows open their own typed rows). */
     @FspOperation(id = "approval.open", component = "approval",
         risk = FspOperation.OperationRisk.WRITE, title = "Open approval request")
-    @PostMapping("/v1/approvals")
+    @PostMapping("${fsp.plane.api-base:/v1}/approvals")
     public ApprovalDtos.QueueView open(jakarta.servlet.http.HttpServletRequest request,
                                        @RequestBody ApprovalDtos.OpenRequest body) {
         Actor actor = actor(request);
@@ -65,7 +65,7 @@ public class ApprovalController {
     @FspOperation(id = "approval.resolve.approve", component = "approval",
         risk = FspOperation.OperationRisk.FOUR_EYES, title = "Approve request (four-eyes)",
         actors = {Actor.ActorType.PERSON, Actor.ActorType.DELEGATED})
-    @PostMapping("/v1/approvals/{id}/approve")
+    @PostMapping("${fsp.plane.api-base:/v1}/approvals/{id}/approve")
     public void approve(jakarta.servlet.http.HttpServletRequest request, @PathVariable UUID id,
                         @RequestBody(required = false) ApprovalDtos.DecisionBody body) {
         Actor actor = actor(request);
@@ -76,7 +76,7 @@ public class ApprovalController {
     @FspOperation(id = "approval.resolve.reject", component = "approval",
         risk = FspOperation.OperationRisk.FOUR_EYES, title = "Reject request (four-eyes)",
         actors = {Actor.ActorType.PERSON, Actor.ActorType.DELEGATED})
-    @PostMapping("/v1/approvals/{id}/reject")
+    @PostMapping("${fsp.plane.api-base:/v1}/approvals/{id}/reject")
     public void reject(jakarta.servlet.http.HttpServletRequest request, @PathVariable UUID id,
                        @RequestBody ApprovalDtos.DecisionBody body) {
         Actor actor = actor(request);

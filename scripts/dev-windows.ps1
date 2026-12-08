@@ -110,7 +110,7 @@ switch ($Command) {
         # IdP as fsp_idp_app. Idempotent — also upgrades an existing volume.
         Get-Content -Raw (Join-Path $ROOT 'infrastructure\db\fsp-platform-roles.sql') |
             & $CLI exec -i fsp-postgres psql -v ON_ERROR_STOP=1 -q -U fsp -d fsp `
-                -v core_owner_pw=fsp_core_owner -v core_app_pw=fsp_core_app -v idp_app_pw=fsp_idp_app
+                -v core_owner_pw=fsp_core_owner -v core_app_pw=fsp_core_app -v idp_app_pw=fsp_idp_app -v bo_app_pw=fsp_bo_app
         if ($LASTEXITCODE -ne 0) { throw "least-privilege roles failed (infrastructure\db\fsp-platform-roles.sql)" }
         Invoke-Compose @('ps')
         break

@@ -12,7 +12,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/v1/tenants/{tenantId}/audit")
+// Each plane serves its own audit trail under its own base (#21 ADR §6: AuditController is split)
+@RequestMapping("${fsp.plane.api-base:/v1}/tenants/{tenantId}/audit")
 public class AuditController {
 
     private final AuditRepository repository;

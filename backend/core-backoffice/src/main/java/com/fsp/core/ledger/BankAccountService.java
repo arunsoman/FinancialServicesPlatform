@@ -6,10 +6,9 @@ import com.fsp.core.audit.AuditService;
 import com.fsp.core.common.Actor;
 import com.fsp.core.common.ApiException;
 import com.fsp.core.common.KeyLocks;
-import com.fsp.core.identity.Person;
-import com.fsp.core.identity.PersonRepository;
+import com.fsp.core.backoffice.PersonDirectory;
 import com.fsp.core.outbox.OutboxService;
-import com.fsp.core.rbac.PermissionService;
+import com.fsp.core.common.Pdp;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,15 +51,15 @@ public class BankAccountService {
         Set.of(BankAccount.SETTLEMENT, BankAccount.CURRENT, BankAccount.SAVINGS);
 
     private final BankAccountRepository rows;
-    private final PersonRepository persons;
-    private final PermissionService permissions;
+    private final PersonDirectory persons;
+    private final Pdp permissions;
     private final ApprovalService approvals;
     private final AuditService audit;
     private final OutboxService outbox;
     private final KeyLocks locks;
 
-    public BankAccountService(BankAccountRepository rows, PersonRepository persons,
-                              PermissionService permissions, ApprovalService approvals,
+    public BankAccountService(BankAccountRepository rows, PersonDirectory persons,
+                              Pdp permissions, ApprovalService approvals,
                               AuditService audit, OutboxService outbox, KeyLocks locks) {
         this.rows = rows;
         this.persons = persons;
@@ -207,8 +206,7 @@ public class BankAccountService {
     }
 
     private BankAccounts.BankAccountView toView(BankAccount row) {
-        String makerName = persons.findById(row.makerPersonId)
-            .map(p -> p.fullName).orElse(null);
+        String makerName = persons.fullName(row.makerPersonId).orElse(null);
         return new BankAccounts.BankAccountView(row.id, row.tenantId, row.holderName, row.bankCode,
             row.branchCode, mask(row.accountNumber), row.accountType, row.currency, row.status,
             row.approvalId, makerName, row.version, row.createdAt, row.updatedAt);
