@@ -1,5 +1,5 @@
 {
-  "digest": "38b705f94c62cc625bc7be7a4a35c5d6902e35aec0a3412117f097fb1e271264",
+  "digest": "ec62b07263dae6c7e1d9da79ff191d2f9fc713fb3bf2d771398203782476239a",
   "endpoints": [
     {
       "id": "approval.queue.read",
@@ -32,6 +32,46 @@
       "permission": "",
       "risk": "FOUR_EYES",
       "title": "Reject request (four-eyes)"
+    },
+    {
+      "id": "approval.queue.read",
+      "method": "GET",
+      "path": "/api/backoffice/approvals",
+      "permission": "",
+      "risk": "READ",
+      "title": "View approval queue"
+    },
+    {
+      "id": "approval.read",
+      "method": "GET",
+      "path": "/api/backoffice/approvals/{id}",
+      "permission": "",
+      "risk": "READ",
+      "title": "View one approval request"
+    },
+    {
+      "id": "approval.resolve.approve",
+      "method": "POST",
+      "path": "/api/backoffice/approvals/{id}/approve",
+      "permission": "",
+      "risk": "FOUR_EYES",
+      "title": "Approve request (four-eyes)"
+    },
+    {
+      "id": "approval.resolve.reject",
+      "method": "POST",
+      "path": "/api/backoffice/approvals/{id}/reject",
+      "permission": "",
+      "risk": "FOUR_EYES",
+      "title": "Reject request (four-eyes)"
+    },
+    {
+      "id": "audit.list",
+      "method": "GET",
+      "path": "/api/backoffice/tenants/{tenantId}/audit",
+      "permission": "audit.view",
+      "risk": "READ",
+      "title": "View audit trail"
     },
     {
       "id": "rbac.menu.me",
@@ -152,6 +192,22 @@
       "permission": "",
       "risk": "READ",
       "title": "List permission definitions"
+    },
+    {
+      "id": "plugin.resume",
+      "method": "POST",
+      "path": "/api/platform/plugins/{code}/resume",
+      "permission": "plugin.register",
+      "risk": "FOUR_EYES",
+      "title": "Put a suspended plugin back in service (four-eyes)"
+    },
+    {
+      "id": "plugin.suspend",
+      "method": "POST",
+      "path": "/api/platform/plugins/{code}/suspend",
+      "permission": "plugin.register",
+      "risk": "FOUR_EYES",
+      "title": "Take a plugin out of service (four-eyes)"
     },
     {
       "id": "plugin.installation.effective",

@@ -1,6 +1,6 @@
 {
   "id": "approvals.queue",
-  "stage": "ui",
+  "stage": "done",
   "ops": [
     {
       "name": "approvals.queue.list",
@@ -132,11 +132,34 @@
       "at": "2026-12-08T22:15:53.854Z",
       "event": "e2e-ok",
       "detail": "workbench"
+    },
+    {
+      "at": "2026-12-09T01:07:32.496Z",
+      "event": "ui-accepted",
+      "detail": "Arun Soman · no NEW ops (integration only)"
+    },
+    {
+      "at": "2026-12-09T01:07:43.859Z",
+      "event": "verify-ok"
+    },
+    {
+      "at": "2026-12-09T01:07:57.611Z",
+      "event": "e2e-failed",
+      "detail": "workbench+portal live"
+    },
+    {
+      "at": "2026-12-09T01:08:57.498Z",
+      "event": "e2e-ok",
+      "detail": "workbench+portal live"
+    },
+    {
+      "at": "2026-12-09T01:08:57.628Z",
+      "event": "done"
     }
   ],
   "requirement": "Approvals inbox lists Engagement and Back Office (money) four-eyes requests in one list and sends each decision to the plane that owns it (#21 ADR-0001 §8.2 step 4)",
   "verify": {
-    "at": "2026-12-08T22:12:33.945Z",
+    "at": "2026-12-09T01:07:43.859Z",
     "ok": true,
     "uiHash": "14e6f616155a8c92",
     "steps": [
@@ -161,22 +184,22 @@
         "ok": true
       },
       {
-        "step": "widgets:skill fresh (warning only in stage 1)",
+        "step": "widgets:skill fresh",
         "ok": true
       }
     ]
   },
   "e2e": {
     "workbench": {
-      "at": "2026-12-08T22:15:53.853Z",
+      "at": "2026-12-09T01:08:57.498Z",
       "ok": true,
       "uiHash": "14e6f616155a8c92"
     },
     "portal": {
-      "at": "2026-12-08T22:12:47.427Z",
+      "at": "2026-12-09T01:08:57.498Z",
       "ok": true,
       "uiHash": "14e6f616155a8c92",
-      "live": false
+      "live": true
     }
   },
   "registered": {
@@ -188,5 +211,13 @@
   "screen": {
     "portalPath": "/admin",
     "user": "platform-admin"
+  },
+  "acceptance": {
+    "by": "Arun Soman",
+    "at": "2026-12-09T01:07:32.495Z",
+    "note": "approved in chat 2026-12-09 (#21 Phase 3.4)",
+    "uiHash": "14e6f616155a8c92",
+    "contractHash": "a857d466d751a3fb",
+    "newOps": []
   }
 }

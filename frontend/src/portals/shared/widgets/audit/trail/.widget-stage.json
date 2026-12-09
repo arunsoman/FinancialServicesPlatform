@@ -1,6 +1,6 @@
 {
   "id": "audit.trail",
-  "stage": "ui",
+  "stage": "done",
   "ops": [
     {
       "name": "audit.trail.page",
@@ -57,11 +57,34 @@
       "at": "2026-12-08T22:15:42.209Z",
       "event": "registered",
       "detail": "audit.trail@1.1.0 by platform-admin"
+    },
+    {
+      "at": "2026-12-09T01:07:32.561Z",
+      "event": "ui-accepted",
+      "detail": "Arun Soman · no NEW ops (integration only)"
+    },
+    {
+      "at": "2026-12-09T01:08:03.863Z",
+      "event": "verify-ok"
+    },
+    {
+      "at": "2026-12-09T01:08:11.641Z",
+      "event": "e2e-failed",
+      "detail": "workbench+portal live"
+    },
+    {
+      "at": "2026-12-09T01:09:05.455Z",
+      "event": "e2e-ok",
+      "detail": "workbench+portal live"
+    },
+    {
+      "at": "2026-12-09T01:09:05.610Z",
+      "event": "done"
     }
   ],
   "requirement": "Audit trail shows the Engagement (organization) trail and the Back Office money trail, one server-paged tab each (#21 ADR-0001 §8.2)",
   "verify": {
-    "at": "2026-12-08T22:15:34.116Z",
+    "at": "2026-12-09T01:08:03.863Z",
     "ok": true,
     "uiHash": "f9e958a8d0b39741",
     "steps": [
@@ -86,7 +109,7 @@
         "ok": true
       },
       {
-        "step": "widgets:skill fresh (warning only in stage 1)",
+        "step": "widgets:skill fresh",
         "ok": true
       }
     ]
@@ -97,15 +120,15 @@
   },
   "e2e": {
     "workbench": {
-      "at": "2026-12-08T22:15:28.204Z",
+      "at": "2026-12-09T01:09:05.455Z",
       "ok": true,
       "uiHash": "f9e958a8d0b39741"
     },
     "portal": {
-      "at": "2026-12-08T22:15:28.204Z",
+      "at": "2026-12-09T01:09:05.455Z",
       "ok": true,
       "uiHash": "f9e958a8d0b39741",
-      "live": false
+      "live": true
     }
   },
   "registered": {
@@ -113,5 +136,13 @@
     "version": "1.1.0",
     "by": "platform-admin",
     "uiHash": "f9e958a8d0b39741"
+  },
+  "acceptance": {
+    "by": "Arun Soman",
+    "at": "2026-12-09T01:07:32.560Z",
+    "note": "approved in chat 2026-12-09 (#21 Phase 3.4)",
+    "uiHash": "f9e958a8d0b39741",
+    "contractHash": "2f1978e5346afd71",
+    "newOps": []
   }
 }
