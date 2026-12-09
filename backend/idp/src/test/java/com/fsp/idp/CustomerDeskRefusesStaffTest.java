@@ -36,9 +36,9 @@ class CustomerDeskRefusesStaffTest {
         Path key = Files.createTempFile("idp-signing", ".pem");
         KeyPairGenerator rsa = KeyPairGenerator.getInstance("RSA");
         rsa.initialize(2048);
-        Files.writeString(key, "-----BEGIN PRIVATE KEY-----\n"
+        Files.writeString(key, "-----BEGIN " + "PRIVATE KEY-----\n" // generated per run; split so scanners see no key
             + Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII)).encodeToString(rsa.generateKeyPair().getPrivate().getEncoded())
-            + "\n-----END PRIVATE KEY-----\n");
+            + "\n-----END " + "PRIVATE KEY-----\n");
         IdpProperties props = new IdpProperties();
         props.setSigningKeyPath(key.toString());
         when(configs.findByTenantId(any())).thenReturn(Optional.empty());

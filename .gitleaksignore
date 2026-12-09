@@ -1,0 +1,3 @@
+# Reviewed false positives (fingerprint = commit:file:rule:line). Each entry needs a reason.
+# A throwaway RSA key generated at test run time; only the PEM header literal matched (fixed in a later commit).
+de7f3185ce926685d8514464e74a60473a53a6b8:backend/idp/src/test/java/com/fsp/idp/CustomerDeskRefusesStaffTest.java:private-key:39
