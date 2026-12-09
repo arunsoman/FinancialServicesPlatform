@@ -31,6 +31,9 @@ subprojects {
         // Only Flyway still needs Jackson 2 (its own config parsing). Kept on the matching latest 2.x
         // so jackson-annotations resolves to 2.23 — the version Jackson 3.3.0 declares.
         extra["jackson-2-bom.version"] = "2.23.0"
+        // Tomcat 11.0.27 (Boot 4.0.9/4.0.10) has critical CVE-2026-116561 / CVE-2026-118028, fixed in
+        // 11.0.29; the image scan (grype --fail-on critical) blocks it. Drop once Boot manages >= 11.0.29.
+        extra["tomcat.version"] = "11.0.30"
     }
 
     java {
