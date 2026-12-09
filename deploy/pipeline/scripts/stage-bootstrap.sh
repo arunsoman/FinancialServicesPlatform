@@ -146,6 +146,8 @@ server {
     listen 80;
     server_name $host;
 $COMMON
+    # operations-only endpoints (enrolment links, activation): reached on the server, never from the internet
+    location /idp/internal/ { return 404; }
     location / {
         proxy_pass http://127.0.0.1:$port;
         proxy_set_header Host \$host;
