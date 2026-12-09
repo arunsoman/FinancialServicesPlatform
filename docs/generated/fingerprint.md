@@ -5,7 +5,7 @@
 | backend/core | 243 | `95485b976953` |
 | backend/core-kernel | 48 | `09b87860de40` |
 | backend/core-backoffice | 69 | `03cae1cfe6ab` |
-| backend/idp | 46 | `cac02738369a` |
+| backend/idp | 46 | `d767b1bd1220` |
 | backend/gateway | 13 | `b6a58b00ea9c` |
 | backend/bff | 19 | `f6a2228cfb69` |
 | backend/shared | 18 | `3b28ec80d92c` |
