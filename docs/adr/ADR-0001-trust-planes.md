@@ -302,6 +302,26 @@ Cost of C: a breach of Engagement can read the copies. Mitigation: project only 
 
 The phase tests in the table above are unchanged; only the order changed.
 
+#### 8.5.1 Phase 4a as built (2026-12-09)
+
+| Piece | What it is | Port (dev) |
+|---|---|---|
+| `idp-workforce` | The `idp` sources compiled a second time; jar marker `backoffice` (`META-INF/fsp-plane` + manifest). Role `fsp_idp_wf_app`, schema `idp_workforce` (V48), own issuer, signing key and audience `fsp-staff-api`. A start-up guard refuses a role that can use another plane's schema, and a customer issuer. | 8092 |
+| gateway, profile `staff` | Same gateway jar; trusts only the staff issuer and audience; serves the staff desk's hosted pages under `/idp/**`. | 8190 |
+| bff, profile `staff` | Same BFF jar; client `fsp-bff-backoffice`, deploy-provided P-256 key (the staff desk accepts registered keys only), cookie `FSPSTAFF`, admin origin only. | 8180 |
+| admin console | `bun run dev:admin`: every portal entry through the staff BFF (admin, widget workbench). | 5174 |
+
+Staff desk rules, all tested (`StaffDeskTest` on a real Postgres):
+
+- A password alone never yields a code or a token. The code is minted only from a passkey proof (WebAuthn, user verification required, exact origin and RP id, signature counter compare-and-set). Five failed passkey attempts lock the sign-in, as five wrong passwords do.
+- Enrolment: operations issue a one-time link (internal credential; the link is returned, never mailed). The staff member sets the password and registers the passkey in one step. Enrolling replaces earlier passkeys and revokes refresh tokens.
+- No password grant, no `client_credentials`, no OTP, no self-service reset, no machine clients, no emailed activation on the staff desk.
+- Staff tokens carry `amr` `[pwd, hwk, user, mfa]` and no roles: core decides from its own role data.
+
+The customer IdP refuses platform staff even with the right password, before any password-change step. V48 copies the staff accounts to `idp_workforce` and leaves Engagement an unusable hash. The break-glass undo (`infrastructure/db/rollback/V48__idp_workforce.undo.sql`) restores the hashes and keeps every audit row.
+
+`idp_workforce` tables: `tenants` and `persons` (platform root only), `idp_configs`, `idp_identities`, `idp_refresh_tokens`, `mfa_challenges`, `user_mfa`, `password_resets`, `oauth_clients`, `client_grants`, `passkeys` (public credential only), `audit_log` (append-only). No other role can use the schema.
+
 ## 9. Consequences
 
 - `onboarding-changes` V44 (`back_office_common_operations_split`) is the opposite of §5 (users in `back_office`, ledger in `common_operations`). It is **not** merged.

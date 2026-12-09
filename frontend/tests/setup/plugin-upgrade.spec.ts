@@ -13,6 +13,7 @@
 import { expect, test, type APIRequestContext, type Browser } from '@playwright/test';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { STAFF_IDS, STAFF_URL, staffPasskeySignIn } from '../e2e/support';
 
 const BASE = process.env.FSP_SPA_URL ?? 'http://localhost:5173';
 const PASS = process.env.FSP_BOOTSTRAP_PASSWORD ?? 'fsp-admin';
@@ -24,26 +25,33 @@ const DEV_BASE_URL: Record<string, string> = { kyc: 'http://localhost:8083', inv
 // the install needs the registration: run in order, stop at the first failure
 test.describe.configure({ mode: 'serial' });
 
-interface Who { request: APIRequestContext; csrf: string }
+interface Who { request: APIRequestContext; csrf: string; base: string }
 
-/** Hosted IdP sign-in through the real portal → BFF PAR chain (FAPI2: no password grant). */
+/** Hosted IdP sign-in through the real portal → BFF PAR chain (FAPI2: no password grant). Platform
+ *  staff use the staff console's origin and the staff desk (password + passkey, #21 Phase 4a). */
 async function session(browser: Browser, username: string): Promise<Who> {
-  const ctx = await browser.newContext({ baseURL: BASE });
+  const staff = username in STAFF_IDS;
+  const base = staff ? STAFF_URL : BASE;
+  const ctx = await browser.newContext({ baseURL: base });
   const page = await ctx.newPage();
-  await page.goto('/widget-workbench/registry');
-  await page.getByRole('button', { name: 'Sign in' }).first().click();
-  await page.waitForSelector('#u', { timeout: 30_000 });
-  await page.fill('#u', username);
-  await page.fill('#p', PASS);
-  await page.click('button:has-text("Sign in")');
-  await page.waitForURL((u) => u.pathname.startsWith('/widget-workbench'), { timeout: 30_000 });
-  const csrf = ((await (await ctx.request.get(`${BASE}/bff/csrf`)).json()) as { token: string }).token;
-  return { request: ctx.request, csrf };
+  if (staff) {
+    await staffPasskeySignIn(ctx, page, username, '/widget-workbench');
+  } else {
+    await page.goto('/widget-workbench/registry');
+    await page.getByRole('button', { name: 'Sign in' }).first().click();
+    await page.waitForSelector('#u', { timeout: 30_000 });
+    await page.fill('#u', username);
+    await page.fill('#p', PASS);
+    await page.click('button:has-text("Sign in")');
+    await page.waitForURL((u) => u.pathname.startsWith('/widget-workbench'), { timeout: 30_000 });
+  }
+  const csrf = ((await (await ctx.request.get(`${base}/bff/csrf`)).json()) as { token: string }).token;
+  return { request: ctx.request, csrf, base };
 }
 
 async function call<T>(who: Who, method: 'GET' | 'POST', path: string, data?: unknown): Promise<{ status: number; json: T }> {
-  const headers: Record<string, string> = method === 'GET' ? {} : { 'X-XSRF-TOKEN': who.csrf, 'Idempotency-Key': randomUUID(), Origin: new URL(BASE).origin };
-  const r = await who.request.fetch(`${BASE}/api${path}`, { method, headers, data });
+  const headers: Record<string, string> = method === 'GET' ? {} : { 'X-XSRF-TOKEN': who.csrf, 'Idempotency-Key': randomUUID(), Origin: new URL(who.base).origin };
+  const r = await who.request.fetch(`${who.base}/api${path}`, { method, headers, data });
   return { status: r.status(), json: (await r.json().catch(() => ({}))) as T };
 }
 

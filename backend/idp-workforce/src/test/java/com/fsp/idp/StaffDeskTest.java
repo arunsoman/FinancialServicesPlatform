@@ -214,6 +214,8 @@ class StaffDeskTest {
         var page = signInWithPassword(startPar(verifier), PASSWORD);
         assertThat(page.statusCode()).isEqualTo(200);
         assertThat(page.body()).contains("Confirm with your passkey").doesNotContain("code=");
+        // a hosted page, whatever Accept says (the gateway forwards none): the browser must render it
+        assertThat(page.headers().firstValue("Content-Type").orElse("")).startsWith("text/html");
         String ticket = field(page.body(), "name=\"ticket\" value=\"([^\"]+)\"");
         String challenge = field(page.body(), "data-challenge=\"([^\"]+)\"");
 

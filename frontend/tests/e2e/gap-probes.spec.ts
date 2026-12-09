@@ -182,7 +182,7 @@ test('GAP-8 · a staged (PENDING) user shows who must act next', async () => {
 
   const page = mfrAdmin.page;
   await page.goto(`/manufacturer/users?q=${username}`);
-  await expect(page.getByText(username)).toBeVisible();
+  await expect(page.getByText(`@${username}`, { exact: true })).toBeVisible();
   await expect(page.getByText('Awaiting approval').first()).toBeVisible();
 });
 
@@ -230,7 +230,7 @@ test('USERS-PAGE · the users list is a server page: user #21+ is reachable and 
   await page.goto(`/manufacturer/users?q=${tag}&status=PENDING`);
   await expect(page.getByText('1–20 of 21 users')).toBeVisible();
   await page.getByRole('button', { name: 'Next ›' }).click();
-  await expect(page.getByText(names[20])).toBeVisible();
+  await expect(page.getByText(`@${names[20]}`, { exact: true })).toBeVisible();
 });
 
 /* ─────── USERS-ACT-AS · another org's users are reached by acting as it (no cross-org switcher) ─────── */

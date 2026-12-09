@@ -41,6 +41,9 @@ const CATALOGUE = join(WIDGETS, 'permission-catalogue.ts');
 const SME = process.env.FSP_SME_DIR ?? join(REPO, '..', 'sme', 'frontend', 'projects', 'shared', 'widgets');
 const CACHE = join(FRONTEND, 'node_modules', '.cache', 'fsp-widget-agent');
 const SPA = process.env.FSP_SPA_URL ?? 'http://localhost:5173';
+/** Staff console origin (#21 Phase 4a): platform staff sign in only here, password + passkey. */
+const ADMIN = process.env.FSP_ADMIN_URL ?? 'http://localhost:5174';
+const STAFF_USERS = new Set(['platform-admin', 'admin-checker']);
 const STAGE_FILE = '.widget-stage.json';
 
 /* ------------------------------------------------------------------ stage file */
@@ -603,7 +606,13 @@ async function e2e(id: string, args: string[]): Promise<void> {
 
 async function register(id: string): Promise<void> {
   const state = must(id);
-  if (!(await reachable(`${SPA}/bff/session`))) die(`BFF not reachable through ${SPA} — registration needs the stack (idp, gateway, bff, core) + vite`);
+  const user = process.env.FSP_WIDGET_REGISTER_USER ?? 'platform-admin';
+  const origin = STAFF_USERS.has(user) ? ADMIN : SPA;
+  if (!(await reachable(`${origin}/bff/session`))) {
+    die(STAFF_USERS.has(user)
+      ? `staff BFF not reachable through ${origin} — ${user} signs in only at the staff desk: start idp-workforce, gateway (profiles demo,staff), bff (profile staff) and \`bun run dev:admin\``
+      : `BFF not reachable through ${origin} — registration needs the stack (idp, gateway, bff, core) + vite`);
+  }
   const out = join(CACHE, id, 'registered.json');
   mkdirSync(dirname(out), { recursive: true });
   const r = await run(['bunx', '--bun', 'playwright', 'test', '-c', 'playwright.setup.config.ts', 'tests/setup/widget-register.spec.ts', '--reporter=line'], {

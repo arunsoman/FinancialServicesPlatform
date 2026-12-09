@@ -50,6 +50,13 @@ Conditional actions: set `scenarios` on the action in the spec's `ACTIONS` list 
 | `FSP_WIDGET_LIVE` | set by `--live` | `1` = never stub |
 | `FSP_WIDGET_E2E_USER` / `FSP_WIDGET_E2E_PASS` | stage file `screen.user` / `fsp-admin` | portal-lane identity |
 | `FSP_WIDGET_REGISTER_USER` / `_PASS` | `platform-admin` / `fsp-admin` | identity for `widgets:register-bff` (needs `ui.widget.register`) |
+| `FSP_ADMIN_URL` | `http://localhost:5174` | staff console origin (`bun run dev:admin`) — platform staff always sign in here |
+| `FSP_STAFF_PASSWORD` | `Fsp-staff-2026!` | the password the e2e helper sets when it enrols a staff member |
+| `FSP_INTERNAL_CREDENTIAL_IDP_WF` | `dev-internal-credential-idp-wf` | issues the one-time enrolment link (operations' step) |
+
+### Staff sign-in (#21 Phase 4a)
+
+Platform staff (`platform-admin`, `admin-checker`) sign in **only** at the staff desk: admin origin `:5174` → staff BFF `:8180` → staff gateway `:8190` → `idp-workforce` `:8092`, with password **and passkey**. `signIn()` in `tests/e2e/support.ts` routes them there by itself; a Chrome virtual authenticator (CDP `WebAuthn.*`) plays the security key. The first sign-in of a run enrols the passkey through a one-time link; later ones reuse it (re-enrolling revokes the person's other sessions). The org portals (`:5173`) refuse staff. So for an `/admin` screen or `widgets:register-bff`, the staff path must be up: `idp-workforce`, `gateway --spring.profiles.active=demo,staff`, `bff --spring.profiles.active=staff`, `bun run dev:admin`.
 
 ## Plane checks in the portal lane (#21)
 

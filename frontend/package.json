@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "bunx --bun vite --host",
+    "dev:admin": "bunx --bun vite --host --config vite.admin.config.ts",
     "build": "bunx --bun tsc && bunx --bun vite build",
     "preview": "bunx --bun vite preview",
     "test": "bunx vitest run",

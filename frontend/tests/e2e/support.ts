@@ -23,6 +23,8 @@ export interface Session {
   request: APIRequestContext;
   /** CSRF token of THIS session (double-submit) — never shared across personas. */
   csrf?: string;
+  /** Origin of this session's BFF: the org portals (:5173) or the staff console (:5174). */
+  baseUrl?: string;
 }
 
 export const BASE_URL = process.env.FSP_SPA_URL ?? 'http://localhost:5173';
@@ -39,8 +41,10 @@ export interface SignInOpts {
  *  first — by default the helper transparently completes it with a fresh password so
  *  scenario bodies stay linear; drive it manually via `leaveChangePending`. */
 export async function signIn(browser: Browser, name: string, portalPath: string, username: string, password: string, opts: SignInOpts = {}): Promise<Session> {
+  // #21 Phase 4a: platform staff sign in only at the staff desk (password + passkey, own origin)
+  if (username in STAFF_IDS) return signInStaff(browser, name, username, portalPath);
   const context = await browser.newContext({ baseURL: BASE_URL });
-  const page = await context.newPage();
+  const page = quietNotifications(await context.newPage());
   await page.goto(`${portalPath}/login`);
   await page.waitForSelector('#u', { timeout: 30_000 });
   await page.fill('#u', username);
@@ -70,7 +74,7 @@ export interface SessionUser { userId: string; username: string; tenantId: strin
 
 /** BFF session probe — `{authenticated, user}` (BffDtos.SessionResponse). */
 export async function sessionUser(s: Session): Promise<SessionUser> {
-  const r = await s.request.get(`${BASE_URL}/bff/session`);
+  const r = await s.request.get(`${s.baseUrl ?? BASE_URL}/bff/session`);
   expect(r.status(), `${s.name}: BFF session endpoint`).toBe(200);
   const body = (await r.json()) as { authenticated: boolean; user: SessionUser | null };
   expect(body.authenticated, `${s.name}: session must be authenticated`).toBe(true);
@@ -79,7 +83,7 @@ export async function sessionUser(s: Session): Promise<SessionUser> {
 
 async function csrf(s: Session): Promise<string> {
   if (!s.csrf) {
-    const r = await s.request.get(`${BASE_URL}/bff/csrf`);
+    const r = await s.request.get(`${s.baseUrl ?? BASE_URL}/bff/csrf`);
     s.csrf = ((await r.json()) as { token: string }).token;
   }
   return s.csrf;
@@ -93,8 +97,9 @@ export async function api<T = unknown>(s: Session, method: Method, path: string,
   if (method !== 'GET') {
     headers['X-XSRF-TOKEN'] = await csrf(s);
     headers['Idempotency-Key'] = randomUUID(); // AGENTS §2e — every mutation
+    headers.Origin = new URL(s.baseUrl ?? BASE_URL).origin; // what the browser sends; the BFF admits only its own portals
   }
-  const r = await s.request.fetch(`${BASE_URL}/api${path}`, { method, headers, data: body });
+  const r = await s.request.fetch(`${s.baseUrl ?? BASE_URL}/api${path}`, { method, headers, data: body });
   return { status: r.status(), json: (await r.json().catch(() => ({}))) as T };
 }
 
@@ -127,25 +132,29 @@ export async function pollUntil(fn: () => Promise<boolean>, label: string, tries
 /** Clear any leftover act-as session for this person (one-live-session-per-person; a failed
  *  previous run can leave it live for 30 idle minutes) — deterministic, no hydration race. */
 export async function clearActAs(s: Session): Promise<void> {
-  const r = await s.request.delete(`${BASE_URL}/bff/act-as`, { headers: { 'X-XSRF-TOKEN': await csrf(s) } });
+  const r = await s.request.delete(`${s.baseUrl ?? BASE_URL}/bff/act-as`, { headers: { 'X-XSRF-TOKEN': await csrf(s), Origin: new URL(s.baseUrl ?? BASE_URL).origin } });
   void r; // 204 when exited; 401/403 when there was nothing to exit — either is fine
 }
 
 export const suffix = (): string => randomUUID().slice(0, 8);
 
-/** Platform governance setup: KYC plugin REGISTERED (four-eyes) — idempotent across runs. */
+/** Platform setup: KYC plugin REGISTERED — idempotent across runs. Registering is one step with no
+ *  four-eyes (owner's easy-install rule, AGENTS §2.1); an approval is decided only if one was opened. */
 export async function ensureKycPlugin(maker: Session, checker: Session): Promise<void> {
   const existing = await api<{ status?: string }>(maker, 'GET', '/platform/plugins/kyc/1.1.0');
   if (existing.status === 200 && existing.json.status === 'REGISTERED') return;
   if (existing.status !== 200) {
     const manifest = readFileSync(MANIFEST_PATH, 'utf-8');
     const manifestHash = createHash('sha256').update(manifest).digest('hex');
-    const reg = await api(maker, 'POST', '/platform/plugins', {
+    const reg = await api<{ status?: string }>(maker, 'POST', '/platform/plugins', {
       code: 'kyc', version: '1.1.0', baseUrl: 'http://localhost:8083', manifest, manifestHash,
     });
-    expect(reg.status, `plugin registration opened: ${JSON.stringify(reg.json)}`).toBe(200);
+    expect(reg.status, `plugin registration: ${JSON.stringify(reg.json)}`).toBe(200);
+    if (reg.json.status === 'REGISTERED') return;
   }
-  await approveVia(checker, PLATFORM_TENANT_ID, 'PLUGIN_REGISTER', 'kyc plugin registration');
+  if (await pendingApproval(checker, PLATFORM_TENANT_ID, 'PLUGIN_REGISTER')) {
+    await approveVia(checker, PLATFORM_TENANT_ID, 'PLUGIN_REGISTER', 'kyc plugin registration');
+  }
 }
 
 export interface PspFixture { tenantId: string; adminUsername: string; checkerUsername: string }
@@ -164,7 +173,9 @@ export async function createManufacturer(maker: Session, checker: Session): Prom
   const tenantId = created.json.tenantId;
   const install = await api(maker, 'POST', `/tenants/${tenantId}/plugins`, { code: 'kyc', version: '1.1.0', config: null });
   expect(install.status, `plugin install opened: ${JSON.stringify(install.json)}`).toBe(200);
-  await approveVia(checker, tenantId, 'PLUGIN_INSTALL', 'kyc plugin install');
+  if (await pendingApproval(checker, tenantId, 'PLUGIN_INSTALL')) {
+    await approveVia(checker, tenantId, 'PLUGIN_INSTALL', 'kyc plugin install');
+  }
   return { tenantId, adminUsername, checkerUsername };
 }
 
@@ -311,4 +322,114 @@ export function sagaAdminUsername(legalName: string, caseNo: string): string {
   if (slug.length > 40) slug = slug.slice(0, 40).replace(/\.+$/, '');
   if (slug.length < 3) slug = 'org';
   return `${slug}.${caseNo.slice(caseNo.lastIndexOf('-') + 1)}`;
+}
+
+// ------------------------------------------------------------------ staff console (#21 Phase 4a)
+
+/** The admin console's own origin (staff BFF → staff gateway → idp-workforce). */
+export const STAFF_URL = process.env.FSP_ADMIN_URL ?? 'http://localhost:5174';
+/** idp-workforce, reached directly for the operations-side step (issuing an enrolment link). */
+export const IDP_WF_URL = process.env.FSP_IDP_WF_URL ?? 'http://localhost:8092';
+const IDP_WF_INTERNAL = process.env.FSP_INTERNAL_CREDENTIAL_IDP_WF ?? 'dev-internal-credential-idp-wf';
+export const STAFF_PASS = process.env.FSP_STAFF_PASSWORD ?? 'Fsp-staff-2026!';
+export const STAFF_IDS: Record<string, string> = {
+  'platform-admin': '00000000-0000-0000-0000-000000000201',
+  'admin-checker': '00000000-0000-0000-0000-000000000202',
+};
+
+/** A staff member's passkey as the virtual authenticator holds it (private key included: test only). */
+interface VirtualCredential { credentialId: string; isResidentCredential: boolean; rpId: string;
+  privateKey: string; userHandle?: string; signCount: number }
+
+/** One enrolled passkey per staff member per test run: re-enrolling would revoke their other sessions. */
+const enrolled = new Map<string, VirtualCredential>();
+
+/** After a test re-enrols someone on purpose, their cached passkey is no longer registered. */
+export function forgetEnrolment(username: string): void {
+  enrolled.delete(username);
+}
+
+export interface VirtualPasskey {
+  /** Credentials the authenticator holds now. */
+  credentials: () => Promise<VirtualCredential[]>;
+  /** Puts a previously enrolled credential into this authenticator (same key, counter carried on). */
+  restore: (c: VirtualCredential) => Promise<void>;
+}
+
+/**
+ * A virtual WebAuthn authenticator in this page (Chrome DevTools Protocol): it plays the staff
+ * member's security key, with user verification (PIN / fingerprint) always passing.
+ */
+export async function attachVirtualPasskey(context: BrowserContext, page: Page): Promise<VirtualPasskey> {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'usb', hasResidentKey: true, hasUserVerification: true,
+      isUserVerified: true, automaticPresenceSimulation: true },
+  });
+  return {
+    credentials: async () => (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials as VirtualCredential[],
+    restore: async (c) => { await cdp.send('WebAuthn.addCredential', { authenticatorId, credential: c }); },
+  };
+}
+
+/** Operations issue a one-time enrolment link (internal credential; returned, never mailed). */
+export async function issueEnrolmentLink(request: APIRequestContext, username: string): Promise<string> {
+  const r = await request.post(`${IDP_WF_URL}/idp/internal/staff/${STAFF_IDS[username]}/enrolment`, {
+    headers: { 'X-FSP-Internal-Credential': IDP_WF_INTERNAL },
+  });
+  expect(r.status(), `enrolment link for ${username}`).toBe(200);
+  return ((await r.json()) as { url: string }).url;
+}
+
+/** Enrolment page: choose the password and register the passkey in one step. */
+export async function enrolStaff(page: Page, link: string, password = STAFF_PASS): Promise<void> {
+  await page.goto(link);
+  await page.fill('#np', password);
+  await page.fill('#npc', password);
+  await page.fill('#dl', 'e2e virtual key');
+  await page.click('button:has-text("Register passkey and finish")');
+  await expect(page.getByRole('heading', { name: 'You are enrolled' })).toBeVisible({ timeout: 15_000 });
+}
+
+/**
+ * The hosted staff sign-in in `page` (on the staff console's origin): password, then passkey.
+ * Enrols the staff member's passkey the first time in this run; afterwards reuses it.
+ */
+export async function staffPasskeySignIn(context: BrowserContext, page: Page, username: string, portalPath = '/admin'): Promise<void> {
+  const key = await attachVirtualPasskey(context, page);
+  const known = enrolled.get(username);
+  if (known) {
+    await key.restore(known);
+  } else {
+    await enrolStaff(page, await issueEnrolmentLink(context.request, username));
+  }
+  await page.goto(`/bff/auth/login?return_to=${encodeURIComponent(portalPath)}`);
+  await page.waitForSelector('#u', { timeout: 30_000 });
+  await page.fill('#u', username);
+  await page.fill('#p', STAFF_PASS);
+  await page.click('button:has-text("Sign in")');
+  await expect(page.getByRole('heading', { name: 'Confirm with your passkey' })).toBeVisible({ timeout: 15_000 });
+  await page.click('button:has-text("Use my passkey")');
+  await page.waitForURL((u) => u.origin === new URL(STAFF_URL).origin && u.pathname.startsWith(portalPath), { timeout: 30_000 });
+  const [cred] = await key.credentials();
+  if (cred) enrolled.set(username, cred); // the counter moved on: keep the latest
+}
+
+/** The notification centre opens itself once per tab when something needs action (69a1e41) and
+ *  covers the screen. No scenario here is about that drawer, so close it whenever it would block a step. */
+function quietNotifications(page: Page): Page {
+  void page.addLocatorHandler(page.getByRole('tablist', { name: 'Notification lists' }), async () => {
+    await page.keyboard.press('Escape');
+  });
+  return page;
+}
+
+/** Staff sign-in to the staff console (#21 Phase 4a): own origin, staff desk, password + passkey. */
+export async function signInStaff(browser: Browser, name: string, username: string, portalPath = '/admin'): Promise<Session> {
+  const context = await browser.newContext({ baseURL: STAFF_URL });
+  const page = quietNotifications(await context.newPage());
+  await staffPasskeySignIn(context, page, username, portalPath);
+  await page.waitForLoadState('networkidle');
+  return { name, username, context, page, request: context.request, baseUrl: STAFF_URL };
 }

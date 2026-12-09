@@ -1,0 +1,14 @@
+# gateway-backoffice (#21 Phase 4a, ADR-0001 §8.5): the staff console's gateway. Same code as the
+# customer gateway; it trusts ONLY the staff IdP (issuer + audience below) and serves its hosted
+# pages (sign-in, passkey step, enrolment) under /idp/**. Run with --spring.profiles.active=staff.
+server:
+  port: ${FSP_GATEWAY_STAFF_PORT:8190}
+spring:
+  application:
+    name: fsp-gateway-backoffice
+fsp:
+  gateway:
+    idp-base-url: ${FSP_IDP_WF_URL:http://localhost:8092}
+    issuer: ${FSP_IDP_WF_ISSUER:https://idp-workforce.fsp.local}
+    audience: ${FSP_IDP_WF_AUDIENCE:fsp-staff-api}
+    idp-internal-credential: ${FSP_INTERNAL_CREDENTIAL_IDP_WF:}

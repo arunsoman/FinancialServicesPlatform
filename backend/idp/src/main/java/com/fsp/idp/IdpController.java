@@ -41,7 +41,7 @@ public class IdpController {
     /** Closed set of reasons the hosted error page will render; anything else shows as unknown_error. */
     private static final java.util.Set<String> ERROR_CODES = java.util.Set.of(
         "request_uri_invalid", "authentication_failed", "account_inactive", "tenant_inactive",
-        "federation_pending", "server_error", "unknown_error", "activation_pending", "enrolment_required");
+        "federation_pending", "server_error", "unknown_error", "activation_pending", "enrolment_required", "staff_console");
 
     private final IdpTokenService tokenService;
     private final ParService parService;
@@ -336,6 +336,7 @@ public class IdpController {
                 case "TENANT_INACTIVE", "TENANT_MISSING" -> "tenant_inactive";
                 case "IDP_EXTERNAL_FEDERATION_PENDING" -> "federation_pending";
                 case "ENROLMENT_REQUIRED" -> "enrolment_required";
+                case "STAFF_SIGN_IN_ELSEWHERE" -> e.problem().status() == 403 ? "staff_console" : "authentication_failed";
                 default -> "authentication_failed";
             };
             log.warn("idp_authorize_failed clientId={} username={} problem={} status={}",
@@ -360,6 +361,11 @@ public class IdpController {
         }
     }
 
+    /** Hosted pages answer as HTML whatever the Accept header says (the gateway does not forward it). */
+    private static ResponseEntity<String> htmlPage(String body) {
+        return ResponseEntity.ok().contentType(new MediaType("text", "html", StandardCharsets.UTF_8)).body(body);
+    }
+
     private static String html(String raw) {
         if (raw == null) {
             return "";
@@ -374,7 +380,11 @@ public class IdpController {
     private static final int PW_MAX_LENGTH = 128;
 
     /** Hosted change form: credentials and the replacement never leave the IdP origin. */
-    private String changePage(String ticket, String error) {
+    private ResponseEntity<String> changePage(String ticket, String error) {
+        return htmlPage(changePageHtml(ticket, error));
+    }
+
+    private String changePageHtml(String ticket, String error) {
         return """
             <!doctype html><html lang="en"><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -477,7 +487,11 @@ public class IdpController {
 
     // ========== V30: MFA second step, hosted at the IdP (after the password step) ==========
 
-    private Object mfaPage(String ticket, String error) {
+    private ResponseEntity<String> mfaPage(String ticket, String error) {
+        return htmlPage(mfaPageHtml(ticket, error));
+    }
+
+    private String mfaPageHtml(String ticket, String error) {
         return """
             <!doctype html><html><head><meta charset="utf-8">
             <title>FSP — verification code</title><style>
@@ -900,7 +914,11 @@ public class IdpController {
         return "login:" + ticket;
     }
 
-    private String passkeyPage(String ticket, UUID personId, String error) {
+    private ResponseEntity<String> passkeyPage(String ticket, UUID personId, String error) {
+        return htmlPage(passkeyPageHtml(ticket, personId, error));
+    }
+
+    private String passkeyPageHtml(String ticket, UUID personId, String error) {
         String challenge = passkeys.newChallenge(passkeyChallengeKey(ticket));
         String allow = String.join(",", passkeys.credentialIds(personId));
         return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"

@@ -49,6 +49,20 @@ public class BffSessionController {
      * FAPI 2.0 Login Initiation: Start PAR flow and redirect to IdP hosted sign-in page.
      * The browser never sees credentials - full page redirect to IdP.
      */
+    /**
+     * Where to land after sign-in: an app path on the SPA origin only. Anything else (an absolute or
+     * scheme-relative URL, a backslash trick, control characters) lands on "/": the sign-in must
+     * never forward the browser to another site (open redirect, RFC 9700 §4.11).
+     */
+    static String safeReturnPath(String returnTo) {
+        if (returnTo == null || returnTo.isBlank() || returnTo.length() > 512) return "/";
+        if (!returnTo.startsWith("/") || returnTo.startsWith("//") || returnTo.contains("\\")) return "/";
+        for (char c : returnTo.toCharArray()) {
+            if (c < 0x20 || c == 0x7f) return "/";
+        }
+        return returnTo;
+    }
+
     @GetMapping("/bff/auth/login")
     public RedirectView login(@RequestParam(value = "return_to", defaultValue = "/") String returnTo,
                                HttpServletRequest request) {
@@ -145,16 +159,11 @@ public class BffSessionController {
             // Redirect to the original destination. returnTo is an app path ("/admin") —
             // it must resolve on the SPA origin, not on the BFF origin.
             newSession.removeAttribute("FSP_LOGIN_RETURN_TO");
-            String safeTo = (returnTo == null || returnTo.isBlank()) ? "/" : returnTo;
-            if (!safeTo.startsWith("http")) {
-                String spaBase = java.net.URI.create(props.getLoginRedirectUri())
-                    .resolve("/").toString();
-                if (spaBase.endsWith("/")) {
-                    spaBase = spaBase.substring(0, spaBase.length() - 1);
-                }
-                safeTo = spaBase + safeTo;
+            String spaBase = java.net.URI.create(props.getLoginRedirectUri()).resolve("/").toString();
+            if (spaBase.endsWith("/")) {
+                spaBase = spaBase.substring(0, spaBase.length() - 1);
             }
-            return new RedirectView(safeTo);
+            return new RedirectView(spaBase + safeReturnPath(returnTo));
             
         } catch (Exception ex) {
             log.error("bff_callback_failed", ex);

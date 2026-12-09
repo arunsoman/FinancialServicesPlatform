@@ -43,6 +43,7 @@ timeline
     V45 : plane schemas
     V46 : plane events
     V47 : back office kernel tables
+    V48 : idp workforce
 
-**Next free migration number: V48.**
+**Next free migration number: V49.**
 ```

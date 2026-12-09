@@ -10,6 +10,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { STAFF_IDS, STAFF_URL, staffPasskeySignIn } from '../e2e/support';
 
 const BASE = process.env.FSP_SPA_URL ?? 'http://localhost:5173';
 const ID = process.env.FSP_WIDGET_ID ?? '';
@@ -21,15 +22,21 @@ interface ServerWidget { id: string; version: string; status?: string }
 
 test(`register widget ${ID} with core (BFF session)`, async ({ browser }) => {
   expect(ID, 'FSP_WIDGET_ID').toMatch(/^[a-z][a-z0-9]*\.[a-z][a-z0-9-]*$/);
-  const ctx = await browser.newContext({ baseURL: BASE });
+  // platform staff register from the staff console's origin, signed in at the staff desk (#21 Phase 4a)
+  const staff = USER in STAFF_IDS;
+  const ctx = await browser.newContext({ baseURL: staff ? STAFF_URL : BASE });
   const page = await ctx.newPage();
-  await page.goto('/widget-workbench/registry');
-  await page.getByRole('button', { name: 'Sign in' }).first().click();
-  await page.waitForSelector('#u', { timeout: 30_000 }); // hosted IdP page (PAR + PKCE behind the BFF)
-  await page.fill('#u', USER);
-  await page.fill('#p', PASS);
-  await page.click('button:has-text("Sign in")');
-  await page.waitForURL((u) => u.pathname.startsWith('/widget-workbench'), { timeout: 30_000 });
+  if (staff) {
+    await staffPasskeySignIn(ctx, page, USER, '/widget-workbench');
+  } else {
+    await page.goto('/widget-workbench/registry');
+    await page.getByRole('button', { name: 'Sign in' }).first().click();
+    await page.waitForSelector('#u', { timeout: 30_000 }); // hosted IdP page (PAR + PKCE behind the BFF)
+    await page.fill('#u', USER);
+    await page.fill('#p', PASS);
+    await page.click('button:has-text("Sign in")');
+    await page.waitForURL((u) => u.pathname.startsWith('/widget-workbench'), { timeout: 30_000 });
+  }
   await page.goto('/widget-workbench/registry');
   await page.waitForLoadState('networkidle');
 
@@ -44,7 +51,7 @@ test(`register widget ${ID} with core (BFF session)`, async ({ browser }) => {
     await expect(row.getByText('registered', { exact: true })).toBeVisible({ timeout: 20_000 });
   }
 
-  const list = await page.request.get(`${BASE}/api/ui/widgets`);
+  const list = await page.request.get(`${staff ? STAFF_URL : BASE}/api/ui/widgets`);
   expect(list.status(), 'GET /api/ui/widgets').toBe(200);
   const held = ((await list.json()) as ServerWidget[]).find((w) => w.id === ID);
   expect(held?.version, `core holds ${ID}@${version}`).toBe(version);

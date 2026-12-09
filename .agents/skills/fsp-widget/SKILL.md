@@ -74,7 +74,7 @@ Backend tests: `cd backend && ./gradlew :core:test --tests '<FQCN>'` (scope it �
 5. `widgets:verify <id>` until green.
 6. `widgets:e2e <id> --scaffold`, write the real journeys, `widgets:e2e <id> --lane workbench` until green.
 7. Wire the screen (menu.ts / screens.tsx or an existing screen), set the stage file's `screen` block; if the stack is up, also run `--lane portal` (NEW ops are stubbed from fixtures).
-8. **Register:** `widgets:register-bff <id>` — mandatory before review; the widget now appears in the workbench registry (sort "Newest created first" to find it).
+8. **Register:** `widgets:register-bff <id>` — mandatory before review; the widget now appears in the workbench registry (sort "Newest created first" to find it). It signs in as platform staff, so the staff path must be up (password + passkey on the admin origin `:5174`; `references/e2e.md` § Staff sign-in).
 9. Present for review (§6) and iterate. Every change re-runs verify + e2e (gates track file hashes).
 
 ## 5. Stage 2 in one screen (details: `references/stage2-backend.md`)

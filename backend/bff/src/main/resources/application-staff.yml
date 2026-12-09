@@ -1,0 +1,22 @@
+# bff-backoffice (#21 Phase 4a, ADR-0001 §8.5): the staff console's BFF. Same code as the customer
+# BFF; it signs in at the staff IdP (through the staff gateway) with a deploy-provided, registered
+# client key, and serves only the admin console's origin. Run with --spring.profiles.active=staff.
+server:
+  port: ${FSP_BFF_STAFF_PORT:8180}
+  servlet:
+    session:
+      cookie:
+        # its own cookie: a customer-portal session can never ride into the staff console
+        name: FSPSTAFF
+fsp:
+  client-id: fsp-bff-backoffice
+  client-key-file: ${FSP_BFF_STAFF_CLIENT_KEY:../infrastructure/pki/dev/bff-backoffice-client.pem}
+  idp-issuer: ${FSP_IDP_WF_ISSUER:https://idp-workforce.fsp.local}
+  gateway:
+    base-url: ${FSP_GATEWAY_STAFF_URL:http://localhost:8190}
+  login-redirect-uri: ${FSP_BFF_STAFF_REDIRECT_URI:http://localhost:5174/bff/auth/callback}
+  allowed-origins: ${FSP_ADMIN_ORIGINS:http://localhost:5174,http://127.0.0.1:5174}
+  session:
+    # staff sessions are shorter than customer ones
+    idle-timeout-minutes: 15
+    absolute-timeout-minutes: 240

@@ -2,14 +2,14 @@
 
 | Tree | Files | Fingerprint |
 |---|---:|---|
-| backend/core | 242 | `8dc67f7784ba` |
-| backend/core-kernel | 48 | `37cd49d41de7` |
-| backend/core-backoffice | 69 | `69e4673ab3d6` |
-| backend/idp | 39 | `cb15d126c196` |
-| backend/gateway | 11 | `7ab7f79f6987` |
-| backend/bff | 17 | `9dd0ee79698b` |
-| backend/shared | 18 | `05001f618235` |
+| backend/core | 243 | `95485b976953` |
+| backend/core-kernel | 48 | `09b87860de40` |
+| backend/core-backoffice | 69 | `03cae1cfe6ab` |
+| backend/idp | 46 | `cac02738369a` |
+| backend/gateway | 13 | `b6a58b00ea9c` |
+| backend/bff | 19 | `f6a2228cfb69` |
+| backend/shared | 18 | `3b28ec80d92c` |
 | kyc plugin | 44 | `c40a586d6cb7` |
-| db migrations | 49 | `4505ea8165a6` |
+| db migrations | 50 | `79328a7197b3` |
 | frontend | 265 | `ec479f301987` |
-| infra | 2 | `f8772dfe5ba8` |
+| infra | 2 | `a628a201897c` |
