@@ -38,7 +38,7 @@ log() { printf '%s [%s] %s\n' "$(date -u +%H:%M:%S)" "$FSP_ENV" "$*"; }
 die() { log "ABORT: $*"; exit 1; }
 
 read -r -a PLUGINS <<<"$FSP_PLUGINS"
-SERVICES=(postgres tigerbeetle core core-backoffice idp gateway bff)
+SERVICES=(postgres tigerbeetle core core-backoffice idp gateway bff idp-workforce gateway-staff bff-staff)
 for p in "${PLUGINS[@]}"; do SERVICES+=("plugin-$p"); done
 upper() { tr 'a-z-' 'A-Z_' <<<"$1"; }
 container() { # service -> container name
@@ -69,12 +69,30 @@ compose() {
 ensure_plugin_secrets() {
   local missing=() k p n env="$FSP_CONF_DIR/.env" pki="$FSP_CONF_DIR/pki"
   for k in idp-signing gateway-assertion; do [ -s "$pki/$k.pem" ] || missing+=("key $k.pem"); done
+  # staff desk (#21 Phase 4a): its own token-signing key and the staff BFF's registered client key
+  for k in idp-workforce-signing bff-backoffice-client; do
+    if [ ! -s "$pki/$k.pem" ]; then
+      if [ "$FSP_AUTOGEN_SECRETS" = 1 ]; then
+        case "$k" in
+          idp-workforce-signing) ensure_key "$pki" "$k" -algorithm RSA -pkeyopt rsa_keygen_bits:2048 ;;
+          *)                     ensure_key "$pki" "$k" -algorithm EC -pkeyopt ec_paramgen_curve:P-256 ;;
+        esac
+      else missing+=("key $k.pem"); fi
+    fi
+  done
+  # the staff IdP accepts only clients listed here, by their PUBLIC key (derived; never the private half)
+  if [ -s "$pki/bff-backoffice-client.pem" ]; then
+    (umask 022; openssl pkey -in "$pki/bff-backoffice-client.pem" -pubout -out "$pki/bff-backoffice-client.pub.pem" 2>/dev/null)
+    [ -s "$pki/idp-workforce-clients.json" ] || (umask 022; printf '%s\n' \
+      '{"clients":[{"clientId":"fsp-bff-backoffice","publicKeyFile":"bff-backoffice-client.pub.pem"}]}' > "$pki/idp-workforce-clients.json")
+  fi
   # platform secrets — one internal credential per target service (core, idp)
   # FSP_CORE_DB_* / FSP_IDP_DB_PASSWORD / FSP_BO_DB_PASSWORD: least-privilege database roles (#21)
   for n in POSTGRES_PASSWORD FSP_BOOTSTRAP_PASSWORD FSP_PERSON_PASSWORD \
            FSP_INTERNAL_CREDENTIAL FSP_INTERNAL_CREDENTIAL_IDP \
            FSP_CORE_DB_OWNER_PASSWORD FSP_CORE_DB_PASSWORD FSP_IDP_DB_PASSWORD FSP_BO_DB_PASSWORD FSP_IDP_WF_DB_PASSWORD \
-           FSP_INTERNAL_CREDENTIAL_BO FSP_PLANE_CREDENTIAL_ENGAGEMENT FSP_PLANE_CREDENTIAL_BO; do
+           FSP_INTERNAL_CREDENTIAL_BO FSP_PLANE_CREDENTIAL_ENGAGEMENT FSP_PLANE_CREDENTIAL_BO \
+           FSP_INTERNAL_CREDENTIAL_IDP_WF; do
     if ! grep -q "^$n=" "$env"; then
       if [ "$FSP_AUTOGEN_SECRETS" = 1 ]; then ensure_env_secret "$env" "$n"; else missing+=("secret $n"); fi
     fi
@@ -195,7 +213,8 @@ print(sum(int(s.get("mem_limit") or 0) for n,s in json.load(sys.stdin)["services
 
   # every loopback port we publish is either free or held by our own container
   local spec port owner
-  for spec in "$FSP_PORT_BFF:bff" "$FSP_PORT_IDP:idp" "$FSP_PORT_GATEWAY:gateway"; do
+  for spec in "$FSP_PORT_BFF:bff" "$FSP_PORT_IDP:idp" "$FSP_PORT_GATEWAY:gateway" \
+              "$FSP_PORT_BFF_STAFF:bff-staff" "$FSP_PORT_IDP_WF:idp-workforce"; do
     port="${spec%%:*}"; svc="${spec#*:}"
     if ss -ltnH "sport = :$port" | grep -q .; then
       owner="$(docker ps --filter "publish=$port" --format '{{.Names}}' | head -1)"
@@ -321,6 +340,13 @@ smoke() {
   curl -fsS --max-time 20 -o /dev/null "https://$FSP_PUBLIC_HOST/" || die "https://$FSP_PUBLIC_HOST/ not serving"
   curl -fsS --max-time 20 -o /dev/null "https://$FSP_PUBLIC_HOST/bff/csrf" || die "https://$FSP_PUBLIC_HOST/bff/csrf"
   curl -fsS --max-time 20 -o /dev/null "https://$FSP_AUTH_HOST/idp/.well-known/openid-configuration" || die "https://$FSP_AUTH_HOST"
+  # staff console (#21 Phase 4a): own IdP, gateway and BFF behind their own hostnames
+  curl -fsS --max-time 10 "http://127.0.0.1:$FSP_PORT_IDP_WF/idp/.well-known/openid-configuration" | grep -q "$FSP_STAFF_AUTH_HOST" \
+    || die "staff idp discovery does not advertise https://$FSP_STAFF_AUTH_HOST"
+  curl -fsS --max-time 20 -o /dev/null "http://127.0.0.1:$FSP_PORT_BFF_STAFF/bff/csrf" || die "staff bff → staff gateway → staff idp chain (/bff/csrf)"
+  curl -fsS --max-time 20 -o /dev/null "https://$FSP_ADMIN_HOST/admin" || die "https://$FSP_ADMIN_HOST/admin not serving"
+  curl -fsS --max-time 20 -o /dev/null "https://$FSP_ADMIN_HOST/bff/csrf" || die "https://$FSP_ADMIN_HOST/bff/csrf"
+  curl -fsS --max-time 20 -o /dev/null "https://$FSP_STAFF_AUTH_HOST/idp/.well-known/openid-configuration" || die "https://$FSP_STAFF_AUTH_HOST"
 }
 
 prune_images() {

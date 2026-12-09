@@ -86,3 +86,15 @@ services:
   bff:
     <<: *small-jvm
     environment: *small-jvm-env
+
+  idp-workforce:
+    <<: *small-jvm
+    environment: *small-jvm-env
+
+  gateway-staff:
+    <<: *small-jvm
+    environment: *small-jvm-env
+
+  bff-staff:
+    <<: *small-jvm
+    environment: *small-jvm-env

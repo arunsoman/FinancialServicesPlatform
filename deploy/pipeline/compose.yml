@@ -208,6 +208,93 @@ services:
       retries: 60
       start_period: 30s
 
+  # ---- staff console (#21 Phase 4a, ADR-0001 §8.5.1): own IdP, gateway and BFF, own hostnames ----
+  idp-workforce:
+    image: ${FSP_IMAGE_IDP_WORKFORCE:?release.env must pin idp-workforce}
+    container_name: ${FSP_PREFIX}-idp-workforce
+    restart: unless-stopped
+    environment:
+      FSP_DB_URL: jdbc:postgresql://postgres:5432/fsp
+      FSP_IDP_WF_DB_USER: fsp_idp_wf_app                   # schema idp_workforce only (V48)
+      FSP_IDP_WF_DB_PASSWORD: ${FSP_IDP_WF_DB_PASSWORD:?}
+      FSP_IDP_WF_ISSUER: https://${FSP_STAFF_AUTH_HOST:?}
+      FSP_IDP_WF_SIGNING_KEY: /opt/fsp/pki/idp-workforce-signing.pem
+      FSP_IDP_WF_CLIENTS_FILE: /opt/fsp/pki/idp-workforce-clients.json
+      FSP_INTERNAL_CREDENTIAL_IDP_WF: ${FSP_INTERNAL_CREDENTIAL_IDP_WF:?}
+      FSP_IDP_WF_PUBLIC_BASE_URL: https://${FSP_STAFF_AUTH_HOST}   # enrolment links
+      FSP_IDP_WF_RP_ID: ${FSP_STAFF_AUTH_HOST}                      # passkeys are bound to this host
+      FSP_IDP_WF_PASSKEY_ORIGINS: https://${FSP_STAFF_AUTH_HOST}
+    volumes:
+      - ${FSP_CONF_DIR}/pki:/opt/fsp/pki:ro
+    ports:
+      - "127.0.0.1:${FSP_PORT_IDP_WF:?}:8092"
+    networks: [fsp]
+    depends_on:
+      core: { condition: service_healthy }   # V48 (schema idp_workforce) comes from core's Flyway
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8092/idp/.well-known/openid-configuration >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+  gateway-staff:
+    image: ${FSP_IMAGE_GATEWAY:?release.env must pin gateway}   # same image, profile staff
+    container_name: ${FSP_PREFIX}-gateway-staff
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: staff
+      FSP_CORE_URL: http://core:8081
+      FSP_BO_URL: http://core-backoffice:8091
+      FSP_IDP_WF_URL: http://idp-workforce:8092
+      FSP_IDP_WF_ISSUER: https://${FSP_STAFF_AUTH_HOST}
+      FSP_INTERNAL_CREDENTIAL_CORE: ${FSP_INTERNAL_CREDENTIAL:?}
+      FSP_INTERNAL_CREDENTIAL_BO: ${FSP_INTERNAL_CREDENTIAL_BO:?}
+      FSP_INTERNAL_CREDENTIAL_IDP_WF: ${FSP_INTERNAL_CREDENTIAL_IDP_WF:?}
+      SPRING_APPLICATION_JSON: '{"fsp":{"gateway":{"assertion-key":"/opt/fsp/pki/gateway-assertion.pem","assertion-key-create":false}}}'
+    volumes:
+      - ${FSP_CONF_DIR}/pki:/opt/fsp/pki:ro
+    networks: [fsp]                          # internal only: the staff BFF is its one caller
+    depends_on:
+      core: { condition: service_healthy }
+      core-backoffice: { condition: service_healthy }
+      idp-workforce: { condition: service_healthy }
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8190/.well-known/fsp-actor-jwks >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+  bff-staff:
+    image: ${FSP_IMAGE_BFF:?release.env must pin bff}           # same image, profile staff
+    container_name: ${FSP_PREFIX}-bff-staff
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: staff
+      FSP_GATEWAY_STAFF_URL: http://gateway-staff:8190
+      FSP_IDP_WF_ISSUER: https://${FSP_STAFF_AUTH_HOST}
+      FSP_BFF_STAFF_CLIENT_KEY: /opt/fsp/pki/bff-backoffice-client.pem
+      FSP_BFF_STAFF_REDIRECT_URI: https://${FSP_ADMIN_HOST:?}/bff/auth/callback
+      FSP_ADMIN_ORIGINS: https://${FSP_ADMIN_HOST}
+      SPRING_APPLICATION_JSON: '{"server":{"servlet":{"session":{"cookie":{"secure":true}}}},"fsp":{"authorize-url-base":"https://${FSP_STAFF_AUTH_HOST}"}}'
+    volumes:
+      - ${FSP_CONF_DIR}/pki:/opt/fsp/pki:ro
+    ports:
+      - "127.0.0.1:${FSP_PORT_BFF_STAFF:?}:8180"
+    networks: [fsp]
+    depends_on:
+      gateway-staff: { condition: service_healthy }
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 8180 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
 networks:
   fsp:
     name: ${FSP_NETWORK:?}

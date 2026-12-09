@@ -11,6 +11,7 @@
 #   /etc/systemd/system/fsp-stage.slice            hard cap for the whole staging stack
 #   /var/www/fsp.stage.afriqpay.com/html           SPA web root
 #   nginx vhosts fsp.stage / fsp-auth.stage / fsp-api.stage  + Let's Encrypt certificate
+#   staff console (#21 Phase 4a): vhosts fsp-admin.stage / fsp-staff-auth.stage, added to that certificate
 set -Eeuo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 set -a; . "$HERE/env/staging.params"; set +a
@@ -67,7 +68,7 @@ CPUAccounting=yes
 CPUQuota=150%
 CPUWeight=20
 MemoryAccounting=yes
-MemoryMax=4608M
+MemoryMax=6144M
 MemorySwapMax=0
 IOAccounting=yes
 IOWeight=20
@@ -83,7 +84,7 @@ sudo mkdir -p "$FSP_WEB_ROOT"
 sudo chown -R "$(id -un):$(id -gn)" "$(dirname "$FSP_WEB_ROOT")"
 
 # --- 5. nginx vhosts (new files only; nginx -t before any reload) ------------------------------
-for h in "$FSP_PUBLIC_HOST" "$FSP_AUTH_HOST" "$FSP_API_HOST"; do
+for h in "$FSP_PUBLIC_HOST" "$FSP_AUTH_HOST" "$FSP_API_HOST" "$FSP_ADMIN_HOST" "$FSP_STAFF_AUTH_HOST"; do
   getent ahostsv4 "$h" | grep -q . || die "DNS: $h does not resolve"
 done
 
@@ -117,7 +118,28 @@ $COMMON
     }
 }"
 
-for pair in "$FSP_AUTH_HOST:$FSP_PORT_IDP:IdP" "$FSP_API_HOST:$FSP_PORT_GATEWAY:gateway"; do
+# staff console (#21 Phase 4a): its own origin; only the admin console and the workbench, through the staff BFF
+vhost "$FSP_ADMIN_HOST" "# FSP STAGING — staff console SPA + staff BFF (managed by deploy/pipeline/scripts/stage-bootstrap.sh)
+server {
+    listen 80;
+    server_name $FSP_ADMIN_HOST;
+$COMMON
+    root $FSP_WEB_ROOT;
+    index admin.html;
+
+    location /bff/ { proxy_pass http://127.0.0.1:$FSP_PORT_BFF_STAFF; proxy_set_header Host \$host; proxy_set_header X-Forwarded-Proto https; proxy_set_header X-Forwarded-For \$remote_addr; }
+    location /api/ { proxy_pass http://127.0.0.1:$FSP_PORT_BFF_STAFF; proxy_set_header Host \$host; proxy_set_header X-Forwarded-Proto https; }
+
+    location ~ ^/(admin|widget-workbench)(/.*)?\$ {
+        try_files \$uri /\$1.html;
+    }
+    location = / { return 302 /admin; }
+    location / {
+        try_files \$uri =404;
+    }
+}"
+
+for pair in "$FSP_AUTH_HOST:$FSP_PORT_IDP:IdP" "$FSP_API_HOST:$FSP_PORT_GATEWAY:gateway" "$FSP_STAFF_AUTH_HOST:$FSP_PORT_IDP_WF:staff IdP"; do
   IFS=: read -r host port what <<<"$pair"
   vhost "$host" "# FSP STAGING — $what (managed by deploy/pipeline/scripts/stage-bootstrap.sh)
 server {
@@ -140,7 +162,13 @@ sudo systemctl reload nginx
 if ! sudo test -d "/etc/letsencrypt/live/$FSP_PUBLIC_HOST"; then
   log "Let's Encrypt certificate"
   sudo certbot --nginx --non-interactive --agree-tos --redirect --cert-name "$FSP_PUBLIC_HOST" \
-    -d "$FSP_PUBLIC_HOST" -d "$FSP_AUTH_HOST" -d "$FSP_API_HOST"
+    -d "$FSP_PUBLIC_HOST" -d "$FSP_AUTH_HOST" -d "$FSP_API_HOST" -d "$FSP_ADMIN_HOST" -d "$FSP_STAFF_AUTH_HOST"
+fi
+# staff hostnames joined the platform later: expand the existing certificate to cover them
+if ! sudo certbot certificates --cert-name "$FSP_PUBLIC_HOST" 2>/dev/null | grep -q "$FSP_STAFF_AUTH_HOST"; then
+  log "Let's Encrypt certificate: adding $FSP_ADMIN_HOST, $FSP_STAFF_AUTH_HOST"
+  sudo certbot --nginx --non-interactive --agree-tos --redirect --expand --cert-name "$FSP_PUBLIC_HOST" \
+    -d "$FSP_PUBLIC_HOST" -d "$FSP_AUTH_HOST" -d "$FSP_API_HOST" -d "$FSP_ADMIN_HOST" -d "$FSP_STAFF_AUTH_HOST"
 fi
 sudo nginx -t && sudo systemctl reload nginx
 

@@ -18,9 +18,14 @@ FSP_TB_START_FLAGS=
 FSP_PORT_BFF=19080
 FSP_PORT_IDP=19082
 FSP_PORT_GATEWAY=19090
+# staff console (#21 Phase 4a): staff IdP + staff BFF (the staff gateway has no host port)
+FSP_PORT_IDP_WF=19092
+FSP_PORT_BFF_STAFF=19180
 FSP_PUBLIC_HOST=fsp.afriqpay.com
 FSP_AUTH_HOST=fsp-auth.afriqpay.com
 FSP_API_HOST=fsp-api.afriqpay.com
+FSP_ADMIN_HOST=fsp-admin.afriqpay.com
+FSP_STAFF_AUTH_HOST=fsp-staff-auth.afriqpay.com
 FSP_WEB_ROOT=/var/www/fsp.afriqpay.com/html
 FSP_OVERLAYS=
 FSP_SLICE=

@@ -16,9 +16,14 @@ FSP_TB_START_FLAGS="--development --cache-grid=64MiB"
 FSP_PORT_BFF=29080
 FSP_PORT_IDP=29082
 FSP_PORT_GATEWAY=29090
+# staff console (#21 Phase 4a): staff IdP + staff BFF (the staff gateway has no host port)
+FSP_PORT_IDP_WF=29092
+FSP_PORT_BFF_STAFF=29180
 FSP_PUBLIC_HOST=fsp.stage.afriqpay.com
 FSP_AUTH_HOST=fsp-auth.stage.afriqpay.com
 FSP_API_HOST=fsp-api.stage.afriqpay.com
+FSP_ADMIN_HOST=fsp-admin.stage.afriqpay.com
+FSP_STAFF_AUTH_HOST=fsp-staff-auth.stage.afriqpay.com
 FSP_WEB_ROOT=/var/www/fsp.stage.afriqpay.com/html
 FSP_OVERLAYS="compose.stage-limits.yml compose.plugins.stage-limits.yml"
 FSP_SLICE=fsp-stage.slice
