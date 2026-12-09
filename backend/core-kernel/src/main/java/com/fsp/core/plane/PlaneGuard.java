@@ -39,7 +39,7 @@ public final class PlaneGuard {
     static final Map<String, List<String>> OWN = Map.of(
         "engagement", List.of("engagement", "idp_customer", "fsp_notifications"),
         "backoffice", List.of("back_office"));
-    static final List<String> ALL = List.of("engagement", "idp_customer", "fsp_notifications", "back_office");
+    static final List<String> ALL = List.of("engagement", "idp_customer", "fsp_notifications", "back_office", "idp_workforce");
 
     private PlaneGuard() {}
 

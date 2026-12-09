@@ -41,7 +41,7 @@ public class IdpController {
     /** Closed set of reasons the hosted error page will render; anything else shows as unknown_error. */
     private static final java.util.Set<String> ERROR_CODES = java.util.Set.of(
         "request_uri_invalid", "authentication_failed", "account_inactive", "tenant_inactive",
-        "federation_pending", "server_error", "unknown_error", "activation_pending");
+        "federation_pending", "server_error", "unknown_error", "activation_pending", "enrolment_required");
 
     private final IdpTokenService tokenService;
     private final ParService parService;
@@ -50,13 +50,20 @@ public class IdpController {
     private final JdbcTemplate jdbc;
     private final PPersonRepository persons;
     private final IdpActivationService activation;
+    private final PasskeyService passkeys;
+    private final StaffEnrolmentService enrolment;
+    private final LoginThrottle throttle;
     private final org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder bcrypt =
         new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder();
 
     public IdpController(IdpTokenService tokenService, ParService parService, IdpAuthService auth,
                          IdpProperties props, JdbcTemplate jdbc, PPersonRepository persons,
-                         IdpActivationService activation) {
+                         IdpActivationService activation, PasskeyService passkeys,
+                         StaffEnrolmentService enrolment, LoginThrottle throttle) {
         this.activation = activation;
+        this.passkeys = passkeys;
+        this.enrolment = enrolment;
+        this.throttle = throttle;
         this.tokenService = tokenService;
         this.parService = parService;
         this.auth = auth;
@@ -289,6 +296,17 @@ public class IdpController {
             log.info("idp_authorize_succeeded clientId={} username={}", parData.clientId(), username);
             return new RedirectView(redirectUri.toString());
         } catch (IdpProblemException e) {
+            // #21 Phase 4a, staff desk: the password is right; the passkey decides.
+            if ("PASSKEY_REQUIRED".equals(e.problem().code())) {
+                PPerson person = persons.findByUsername(username).orElse(null);
+                if (person != null && passkeys.hasPasskey(person.id)) {
+                    String ticket = parService.storeMfaTicket(username, person.id, person.tenantId, parData);
+                    log.info("idp_passkey_page username={} clientId={}", username, parData.clientId());
+                    return passkeyPage(ticket, person.id, "");
+                }
+                log.warn("idp_authorize_failed username={} reason=no_passkey_enrolled", username);
+                return new RedirectView("/idp/error?code=enrolment_required");
+            }
             // F-8: first sign-in with the bootstrap password → the person sets their own
             // password AT the IdP (hosted surface), credentials never touch BFF/SPA.
             if ("PASSWORD_CHANGE_REQUIRED".equals(e.problem().code())) {
@@ -317,6 +335,7 @@ public class IdpController {
                 case "MFA_CODE_INVALID", "MFA_CODE_EXPIRED", "MFA_ATTEMPTS_EXHAUSTED" -> "authentication_failed";
                 case "TENANT_INACTIVE", "TENANT_MISSING" -> "tenant_inactive";
                 case "IDP_EXTERNAL_FEDERATION_PENDING" -> "federation_pending";
+                case "ENROLMENT_REQUIRED" -> "enrolment_required";
                 default -> "authentication_failed";
             };
             log.warn("idp_authorize_failed clientId={} username={} problem={} status={}",
@@ -413,6 +432,7 @@ public class IdpController {
                                          @RequestParam("new_password") String newPassword,
                                          @RequestParam("confirm_password") String confirmPassword,
                                          jakarta.servlet.http.HttpServletResponse response) {
+        customerDeskOnly();
         ParService.PasswordChangeTicket t = parService.peekPasswordChangeTicket(ticket);
         if (t == null) {
             // Unknown/expired (already consumed, or the user sat on the form > 10 min)
@@ -498,6 +518,7 @@ public class IdpController {
     public Object mfaVerify(@RequestParam("ticket") String ticket,
                             @RequestParam("otp") String otp,
                             jakarta.servlet.http.HttpServletResponse response) {
+        customerDeskOnly();
         ParService.MfaTicket t = parService.peekMfaTicket(ticket);
         if (t == null) {
             log.warn("idp_mfa_verify_failed reason=ticket_invalid");
@@ -527,6 +548,7 @@ public class IdpController {
     /** Pre-auth reset request — ALWAYS 204, never reveals whether the username exists (RFC 9700). */
     @PostMapping(value = "/password/reset-request", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Void> passwordResetRequest(@RequestBody Map<String, String> body) {
+        customerDeskOnly();
         String username = body.get("username");
         if (username != null && !username.isBlank()) {
             try {
@@ -542,12 +564,14 @@ public class IdpController {
 
     @PostMapping(value = "/password/reset-confirm", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Void> passwordResetConfirm(@RequestBody Map<String, String> body) {
+        customerDeskOnly();
         auth.confirmPasswordReset(body.get("token"), body.get("newPassword"), body.get("confirmPassword"));
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping(value = "/mfa", produces = MediaType.APPLICATION_JSON_VALUE)
     public Object mfaStatus(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        customerDeskOnly();
         UUID personId = tokenService.personFromBearer(authorization);
         return auth.state(personId);
     }
@@ -556,6 +580,7 @@ public class IdpController {
     @PutMapping(value = "/mfa", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Void> mfaBegin(@RequestHeader(value = "Authorization", required = false) String authorization,
                                          @RequestBody Map<String, String> body) {
+        customerDeskOnly();
         UUID personId = tokenService.personFromBearer(authorization);
         auth.beginEnrolment(personId, body.get("channel"));
         return ResponseEntity.noContent().build();
@@ -564,6 +589,7 @@ public class IdpController {
     @PostMapping(value = "/mfa/confirm", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Void> mfaConfirm(@RequestHeader(value = "Authorization", required = false) String authorization,
                                            @RequestBody Map<String, String> body) {
+        customerDeskOnly();
         UUID personId = tokenService.personFromBearer(authorization);
         auth.confirmEnrolment(personId, body.get("code"));
         return ResponseEntity.noContent().build();
@@ -573,6 +599,7 @@ public class IdpController {
     @DeleteMapping(value = "/mfa", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Void> mfaDisable(@RequestHeader(value = "Authorization", required = false) String authorization,
                                            @RequestBody Map<String, String> body) {
+        customerDeskOnly();
         UUID personId = tokenService.personFromBearer(authorization);
         auth.disable(personId, body.get("password"));
         return ResponseEntity.noContent().build();
@@ -585,6 +612,13 @@ public class IdpController {
     public IdpDtos.TokenResponse token(@RequestBody Map<String, String> body,
                                         @RequestHeader(value = "DPoP", required = false) String dpopHeader) {
         String grantType = body.get("grant_type");
+        // #21 Phase 4a: the staff desk issues tokens only from a passkey-verified authorization
+        // code (and refreshes them). No password grant, no machine clients.
+        if (IdpPlane.current().workforce()
+            && !"authorization_code".equals(grantType) && !"refresh_token".equals(grantType)) {
+            throw new IdpProblemException(new IdpDtos.IdpProblem(
+                "UNSUPPORTED_GRANT", "grant_type must be 'authorization_code' or 'refresh_token'", 400));
+        }
         
         if ("client_credentials".equals(grantType)) {
             // FAPI 2.0 machine-plane: client_credentials + private_key_jwt + DPoP
@@ -696,6 +730,7 @@ public class IdpController {
     @PostMapping(value = "/internal/activation/{personId}")
     public ResponseEntity<Void> internalActivation(@PathVariable("personId") UUID personId,
             @RequestHeader(value = "X-FSP-Internal-Credential", required = false) String credential) {
+        customerDeskOnly();
         if (credential == null || !credential.equals(props.getInternalCredential())) {
             log.warn("idp_internal_activation_refused reason=credential_invalid");
             throw new IdpProblemException(new IdpDtos.IdpProblem(
@@ -720,6 +755,7 @@ public class IdpController {
     @GetMapping(value = "/activate", produces = MediaType.TEXT_HTML_VALUE)
     @org.springframework.web.bind.annotation.ResponseBody
     public String activatePage(@RequestParam(value = "token", required = false) String token) {
+        if (IdpPlane.current().workforce()) return enrolPage(token, "");
         if (token != null && !token.isBlank()) {
             if (!activation.linkIsLive(token)) {
                 return activationMessage("This link has expired or was already used",
@@ -738,7 +774,23 @@ public class IdpController {
                                  @RequestParam(value = "phone", required = false) String phone,
                                  @RequestParam(value = "code", required = false) String code,
                                  @RequestParam("new_password") String newPassword,
-                                 @RequestParam("confirm_password") String confirmPassword) {
+                                 @RequestParam("confirm_password") String confirmPassword,
+                                 @RequestParam(value = "attestation_object", required = false) String attestationObject,
+                                 @RequestParam(value = "client_data", required = false) String clientData,
+                                 @RequestParam(value = "transports", required = false) String transports,
+                                 @RequestParam(value = "device_label", required = false) String deviceLabel) {
+        if (IdpPlane.current().workforce()) {
+            try {
+                String username = enrolment.complete(token, newPassword, confirmPassword,
+                    new PasskeyService.Attestation(attestationObject, clientData, transports), deviceLabel);
+                return activationMessage("You are enrolled",
+                    "Your password and passkey are set. Sign in to the staff console as "
+                        + html(username) + ": you will confirm every sign-in with this passkey.");
+            } catch (IdpProblemException e) {
+                log.warn("idp_staff_enrolment_rejected problem={}", e.problem().code());
+                return enrolPage(token, e.problem().detail());
+            }
+        }
         boolean byLink = token != null && !token.isBlank();
         IdpActivationService.Proof proof = byLink
             ? new IdpActivationService.Proof.Link(token)
@@ -760,6 +812,220 @@ public class IdpController {
             return activationForm(byLink ? token : null, e.problem().detail());
         }
     }
+
+    // ========== #21 Phase 4a: staff desk (idp-workforce) — passkey step + enrolment ==========
+
+    /** Refuses customer-desk-only endpoints (OTP, reset, machine clients, emailed activation) on the staff desk. */
+    private static void customerDeskOnly() {
+        if (IdpPlane.current().workforce()) {
+            throw new IdpProblemException(new IdpDtos.IdpProblem("NOT_FOUND", "Not available here", 404));
+        }
+    }
+
+    private static void staffDeskOnly() {
+        if (!IdpPlane.current().workforce()) {
+            throw new IdpProblemException(new IdpDtos.IdpProblem("NOT_FOUND", "Not available here", 404));
+        }
+    }
+
+    @GetMapping(value = "/passkey.js", produces = "text/javascript")
+    public ResponseEntity<String> passkeyJs() {
+        staffDeskOnly();
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(PASSKEY_JS);
+    }
+
+    // POST only: the assertion travels in the form body
+    @PostMapping(value = "/passkey/verify", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    public Object passkeyVerify(@RequestParam("ticket") String ticket,
+                                @RequestParam(value = "credential_id", required = false) String credentialId,
+                                @RequestParam(value = "client_data", required = false) String clientData,
+                                @RequestParam(value = "authenticator_data", required = false) String authenticatorData,
+                                @RequestParam(value = "signature", required = false) String signature,
+                                @RequestParam(value = "user_handle", required = false) String userHandle,
+                                jakarta.servlet.http.HttpServletResponse response) {
+        staffDeskOnly();
+        ParService.MfaTicket t = parService.peekMfaTicket(ticket);
+        if (t == null) {
+            log.warn("idp_passkey_verify_failed reason=ticket_invalid");
+            return new RedirectView("/idp/error?code=request_uri_invalid");
+        }
+        allowFormRedirectTo(response, t.parData());
+        PasskeyService.Proof proof;
+        try {
+            proof = passkeys.verifyAssertion(passkeyChallengeKey(ticket), t.personId(),
+                new PasskeyService.Assertion(credentialId, clientData, authenticatorData, signature, userHandle));
+        } catch (IdpProblemException e) {
+            throttle.failure(t.username());
+            try {
+                throttle.check(t.username());
+            } catch (IdpProblemException locked) {
+                parService.consumeMfaTicket(ticket);
+                return new RedirectView("/idp/error?code=authentication_failed");
+            }
+            return passkeyPage(ticket, t.personId(), "The passkey check did not succeed. Try again.");
+        }
+        throttle.success(t.username());
+        String authCode = parService.storeAuthCodeAfterPasskey(t.parData(), proof, t.tenantId());
+        parService.consumeMfaTicket(ticket);
+        StringBuilder redirectUri = new StringBuilder(t.parData().redirectUri())
+            .append("?code=").append(URLEncoder.encode(authCode, StandardCharsets.UTF_8));
+        if (t.parData().state() != null) {
+            redirectUri.append("&state=").append(URLEncoder.encode(t.parData().state(), StandardCharsets.UTF_8));
+        }
+        redirectUri.append("&iss=").append(URLEncoder.encode(props.getIssuer(), StandardCharsets.UTF_8));
+        log.info("idp_authorize_succeeded clientId={} username={} amr=pwd+hwk", t.parData().clientId(), t.username());
+        return new RedirectView(redirectUri.toString());
+    }
+
+    /**
+     * Operations issue a staff member's one-time enrolment link (internal credential). The link is
+     * returned to the caller, who hands it over in person or through the staff channel: the staff
+     * desk sends no mail and Engagement never sees it.
+     */
+    @PostMapping(value = "/internal/staff/{personId}/enrolment", produces = MediaType.APPLICATION_JSON_VALUE)
+    public Map<String, String> internalStaffEnrolment(@PathVariable("personId") UUID personId,
+            @RequestHeader(value = "X-FSP-Internal-Credential", required = false) String credential) {
+        staffDeskOnly();
+        if (credential == null || props.getInternalCredential() == null || props.getInternalCredential().isBlank()
+            || !IdpAuthService.constantTimeEquals(credential, props.getInternalCredential())) {
+            log.warn("idp_internal_enrolment_refused reason=credential_invalid");
+            throw new IdpProblemException(new IdpDtos.IdpProblem(
+                "INTERNAL_CREDENTIAL_INVALID", "Internal credential required", 401));
+        }
+        StaffEnrolmentService.Link link = enrolment.issue(personId);
+        return Map.of("url", link.url(), "expiresAt", link.expiresAt().toString());
+    }
+
+    private static String passkeyChallengeKey(String ticket) {
+        return "login:" + ticket;
+    }
+
+    private String passkeyPage(String ticket, UUID personId, String error) {
+        String challenge = passkeys.newChallenge(passkeyChallengeKey(ticket));
+        String allow = String.join(",", passkeys.credentialIds(personId));
+        return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+            + "<title>FSP Staff &middot; Confirm with your passkey</title>" + ACTIVATION_STYLE
+            + "<script src=\"/idp/passkey.js\" defer></script>"
+            + "</head><body><div class=\"panel\"><p class=\"eyebrow\">FSP Back Office</p>"
+            + "<h1>Confirm with your passkey</h1>"
+            + "<form id=\"fsp-passkey\" method=\"post\" action=\"/idp/passkey/verify\" data-mode=\"get\""
+            + " data-challenge=\"" + html(challenge) + "\" data-rp=\"" + html(passkeys.rpId()) + "\""
+            + " data-allow=\"" + html(allow) + "\">"
+            + "<input type=\"hidden\" name=\"ticket\" value=\"" + html(ticket) + "\">"
+            + "<input type=\"hidden\" name=\"credential_id\"><input type=\"hidden\" name=\"client_data\">"
+            + "<input type=\"hidden\" name=\"authenticator_data\"><input type=\"hidden\" name=\"signature\">"
+            + "<input type=\"hidden\" name=\"user_handle\">"
+            + "<button type=\"submit\" id=\"pk-go\">Use my passkey</button>"
+            + "<p class=\"error\" id=\"pk-err\">" + html(error) + "</p></form>"
+            + "<p class=\"hint\">Use the security key, phone or computer you enrolled. Your PIN or "
+            + "fingerprint is checked on the device; it never leaves it.</p></div></body></html>";
+    }
+
+    private String enrolPage(String token, String error) {
+        PPerson p = token == null || token.isBlank() ? null : enrolment.personFor(token).orElse(null);
+        if (p == null) {
+            return activationMessage("This link has expired or was already used",
+                "Ask operations for a new enrolment link.");
+        }
+        String challenge = passkeys.newChallenge(StaffEnrolmentService.challengeKey(token));
+        String userId = PasskeyService.b64u(java.nio.ByteBuffer.allocate(16)
+            .putLong(p.id.getMostSignificantBits()).putLong(p.id.getLeastSignificantBits()).array());
+        return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+            + "<title>FSP Staff &middot; Enrol</title>" + ACTIVATION_STYLE
+            + "<script src=\"/idp/passkey.js\" defer></script>"
+            + "</head><body><div class=\"panel\"><p class=\"eyebrow\">FSP Back Office</p>"
+            + "<h1>Set your password and passkey</h1>"
+            + "<form id=\"fsp-passkey\" method=\"post\" action=\"/idp/activate\" data-mode=\"create\""
+            + " data-challenge=\"" + html(challenge) + "\" data-rp=\"" + html(passkeys.rpId()) + "\""
+            + " data-rp-name=\"" + html(passkeys.rpName()) + "\" data-user-id=\"" + html(userId) + "\""
+            + " data-user-name=\"" + html(p.username) + "\" data-user-display=\""
+            + html(p.fullName == null ? p.username : p.fullName) + "\">"
+            + "<input type=\"hidden\" name=\"token\" value=\"" + html(token) + "\">"
+            + "<input type=\"hidden\" name=\"attestation_object\"><input type=\"hidden\" name=\"client_data\">"
+            + "<input type=\"hidden\" name=\"transports\">"
+            + "<p class=\"body\">Sign-in name: <strong>" + html(p.username) + "</strong></p>"
+            + "<label for=\"np\">Choose a password</label>"
+            + "<input id=\"np\" name=\"new_password\" type=\"password\" autocomplete=\"new-password\" required autofocus>"
+            + "<label for=\"npc\">Confirm password</label>"
+            + "<input id=\"npc\" name=\"confirm_password\" type=\"password\" autocomplete=\"new-password\" required>"
+            + "<label for=\"dl\">Name this device (optional)</label>"
+            + "<input id=\"dl\" name=\"device_label\" maxlength=\"60\" placeholder=\"e.g. YubiKey, work laptop\">"
+            + "<button type=\"submit\" id=\"pk-go\">Register passkey and finish</button>"
+            + "<p class=\"error\" id=\"pk-err\">" + html(error) + "</p></form>"
+            + "<p class=\"hint\">At least " + PW_MIN_LENGTH + " characters. Your device will ask for "
+            + "your PIN or fingerprint. Enrolling replaces any passkey you had before and signs you out "
+            + "everywhere.</p></div></body></html>";
+    }
+
+    /** The only script on the staff pages (CSP script-src 'self': no inline script). */
+    static final String PASSKEY_JS = """
+        (function () {
+          'use strict';
+          var form = document.getElementById('fsp-passkey');
+          if (!form) return;
+          var err = document.getElementById('pk-err');
+          var go = document.getElementById('pk-go');
+          function enc(buf) {
+            var b = new Uint8Array(buf), s = '';
+            for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+            return btoa(s).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
+          }
+          function dec(s) {
+            s = s.replace(/-/g, '+').replace(/_/g, '/');
+            s += '==='.slice((s.length + 3) % 4);
+            var raw = atob(s), out = new Uint8Array(raw.length);
+            for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+            return out;
+          }
+          function set(name, value) { form.elements[name].value = value || ''; }
+          function fail(e) {
+            go.disabled = false;
+            err.textContent = (e && e.name === 'NotAllowedError')
+              ? 'The passkey request was cancelled or timed out. Try again.'
+              : 'Your device could not use a passkey here. Try again or ask operations for help.';
+          }
+          form.addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            if (!window.PublicKeyCredential) { fail(null); return; }
+            if (!form.reportValidity()) return;
+            go.disabled = true;
+            err.textContent = '';
+            var d = form.dataset;
+            if (d.mode === 'create') {
+              navigator.credentials.create({ publicKey: {
+                challenge: dec(d.challenge),
+                rp: { id: d.rp, name: d.rpName },
+                user: { id: dec(d.userId), name: d.userName, displayName: d.userDisplay },
+                pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+                authenticatorSelection: { userVerification: 'required', residentKey: 'preferred' },
+                attestation: 'none', timeout: 120000
+              }}).then(function (c) {
+                set('attestation_object', enc(c.response.attestationObject));
+                set('client_data', enc(c.response.clientDataJSON));
+                set('transports', c.response.getTransports ? c.response.getTransports().join(',') : '');
+                form.submit();
+              }, fail);
+            } else {
+              var allow = (d.allow || '').split(',').filter(Boolean).map(function (id) {
+                return { type: 'public-key', id: dec(id) };
+              });
+              navigator.credentials.get({ publicKey: {
+                challenge: dec(d.challenge), rpId: d.rp, allowCredentials: allow,
+                userVerification: 'required', timeout: 120000
+              }}).then(function (c) {
+                set('credential_id', enc(c.rawId));
+                set('client_data', enc(c.response.clientDataJSON));
+                set('authenticator_data', enc(c.response.authenticatorData));
+                set('signature', enc(c.response.signature));
+                set('user_handle', c.response.userHandle ? enc(c.response.userHandle) : '');
+                form.submit();
+              }, fail);
+            }
+          });
+        })();
+        """;
 
     private static final String ACTIVATION_STYLE = """
         <style>
@@ -824,6 +1090,7 @@ public class IdpController {
     @PostMapping(value = "/internal/password-reset/{personId}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Void> internalPasswordReset(@PathVariable("personId") UUID personId,
             @RequestHeader(value = "X-FSP-Internal-Credential", required = false) String credential) {
+        customerDeskOnly();
         if (credential == null || !credential.equals(props.getInternalCredential())) {
             throw new IdpProblemException(new IdpDtos.IdpProblem(
                 "INTERNAL_CREDENTIAL_INVALID", "Internal credential required", 401));
@@ -841,6 +1108,7 @@ public class IdpController {
         produces = MediaType.APPLICATION_JSON_VALUE)
     public IdpDtos.ClientView createClient(@RequestBody IdpDtos.ClientCreate body,
                                            @RequestHeader(value = "X-FSP-Internal-Credential", required = false) String credential) {
+        customerDeskOnly();
         if (credential == null || !credential.equals(props.getInternalCredential())) {
             throw new IdpProblemException(new IdpDtos.IdpProblem(
                 "INTERNAL_CREDENTIAL_INVALID", "Internal credential required", 401));

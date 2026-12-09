@@ -125,6 +125,19 @@ public class ForwardFilterConfig {
             }
         }
 
+        /** The hosted IdP surface the gateway forwards; nothing else under /idp (internal hops stay unreachable). */
+        static final java.util.Set<String> IDP_PATHS = java.util.Set.of(
+            "/idp/jwks", "/idp/token", "/idp/revoke", "/idp/introspect", "/idp/par",
+            "/idp/authorize", "/idp/authorize/callback", "/idp/login", "/idp/error",
+            "/idp/submit-once.js",                          // the hosted forms' submit guard
+            "/idp/password/complete", "/idp/mfa/verify",    // the steps after the password
+            "/idp/passkey.js", "/idp/passkey/verify",       // #21 Phase 4a: the staff desk's passkey step
+            "/idp/activate", "/idp/policy");
+
+        static boolean idpRoute(String path) {
+            return IDP_PATHS.contains(path) || path.startsWith("/idp/policy/") || path.startsWith("/idp/.well-known");
+        }
+
         private void handle(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
             String method = request.getMethod();
@@ -134,14 +147,7 @@ public class ForwardFilterConfig {
                 return;
             }
             boolean coreSide = path.startsWith("/v1/");
-            boolean idpSide = path.equals("/idp/jwks") || path.equals("/idp/token") || path.equals("/idp/revoke")
-                || path.equals("/idp/introspect") || path.equals("/idp/par")
-                || path.equals("/idp/authorize") || path.equals("/idp/authorize/callback")
-                || path.equals("/idp/login") || path.equals("/idp/error")
-                || path.equals("/idp/password/complete")
-                || path.equals("/idp/activate")
-                || path.equals("/idp/policy") || path.startsWith("/idp/policy/")
-                || path.startsWith("/idp/.well-known");
+            boolean idpSide = idpRoute(path);
             if (coreSide && idpSide) {
                 problem(response, 400, "AMBIGUOUS_ROUTE", "path matches both route families");
                 return;

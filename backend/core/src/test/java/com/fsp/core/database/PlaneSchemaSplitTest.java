@@ -76,11 +76,16 @@ class PlaneSchemaSplitTest {
         "engagement.plane_event_inbox", "back_office.plane_event_inbox",
         // V47: the Back Office's own kernel tables and its directory of people (#21 Phase 3)
         "back_office.approval_requests", "back_office.audit_log", "back_office.outbox_events",
-        "back_office.idempotency_records", "back_office.person_directory");
+        "back_office.idempotency_records", "back_office.person_directory",
+        // V48: the staff sign-in desk (idp-workforce), its own schema (#21 Phase 4a)
+        "idp_workforce.tenants", "idp_workforce.persons", "idp_workforce.idp_configs",
+        "idp_workforce.idp_identities", "idp_workforce.idp_refresh_tokens", "idp_workforce.mfa_challenges",
+        "idp_workforce.user_mfa", "idp_workforce.password_resets", "idp_workforce.oauth_clients",
+        "idp_workforce.client_grants", "idp_workforce.passkeys", "idp_workforce.audit_log");
 
     /** Which plane a schema belongs to. Anything not listed is a failure, not a guess. */
     static final Map<String, String> PLANE = Map.of(
-        "back_office", "BACK_OFFICE",
+        "back_office", "BACK_OFFICE", "idp_workforce", "BACK_OFFICE",
         "engagement", "ENGAGEMENT", "idp_customer", "ENGAGEMENT",
         "fsp_notifications", "ENGAGEMENT", "public", "ENGAGEMENT");
 
@@ -159,6 +164,18 @@ class PlaneSchemaSplitTest {
         expected.put("back_office.outbox_events", 0L);
         expected.put("back_office.idempotency_records", 0L);
         expected.put("back_office.person_directory", countsBefore.get("public.persons"));   // one row per person
+        // V48: the staff desk starts with the platform root's tenants and persons, nothing else
+        for (String t : NEW_TABLES) if (t.startsWith("idp_workforce.")) expected.put(t, 0L);
+        try (Connection su = connect("fsp", "fsp", "fsp"); Statement s = su.createStatement()) {
+            ResultSet rs = s.executeQuery("""
+                SELECT (SELECT count(*) FROM engagement.tenants WHERE parent_tenant_id IS NULL),
+                       (SELECT count(*) FROM engagement.persons p JOIN engagement.tenants t ON t.id = p.tenant_id
+                         WHERE t.parent_tenant_id IS NULL)""");
+            rs.next();
+            expected.put("idp_workforce.tenants", rs.getLong(1));
+            expected.put("idp_workforce.persons", rs.getLong(2));
+            assertThat(rs.getLong(2)).as("platform staff moved to the staff desk").isPositive();
+        }
         assertThat(countsAfter).isEqualTo(expected);
         assertThat(countsBefore.get("public.books")).isPositive();
         assertThat(countsBefore.get("public.bank_accounts")).isPositive();
@@ -243,7 +260,7 @@ class PlaneSchemaSplitTest {
         Map<String, Long> before = buildPreSplitEnvironmentWithMoney("fsp_undo");
         flyway("fsp_undo", "classpath:db/migration", "classpath:db/seed/system").migrate();
 
-        for (String undo : List.of("V47__back_office_kernel_tables.undo.sql", "V46__plane_events.undo.sql",
+        for (String undo : List.of("V48__idp_workforce.undo.sql", "V47__back_office_kernel_tables.undo.sql", "V46__plane_events.undo.sql",
                 "V45__plane_schemas.undo.sql")) {
             ExecResult r = pg.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-q", "-U", "fsp_core_owner",
                 "-d", "fsp_undo", "-f", "/opt/fsp/db/rollback/" + undo);
@@ -258,7 +275,7 @@ class PlaneSchemaSplitTest {
         try (Connection su = connect("fsp_undo", "fsp", "fsp"); Statement s = su.createStatement()) {
             ResultSet rs = s.executeQuery("""
                 SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                 WHERE c.relkind = 'r' AND n.nspname IN ('back_office', 'engagement', 'idp_customer')""");
+                 WHERE c.relkind = 'r' AND n.nspname IN ('back_office', 'engagement', 'idp_customer', 'idp_workforce')""");
             rs.next();
             assertThat(rs.getLong(1)).as("tables left in plane schemas after undo").isZero();
             rs = s.executeQuery("""
@@ -269,13 +286,20 @@ class PlaneSchemaSplitTest {
                    AND confrelid IN ('public.tenants'::regclass, 'public.approval_requests'::regclass)""");
             rs.next();
             assertThat(rs.getLong(1)).as("original foreign keys restored").isEqualTo(7);
+            rs = s.executeQuery("""
+                SELECT count(*) FROM public.persons p JOIN public.tenants t ON t.id = p.tenant_id
+                 WHERE t.parent_tenant_id IS NULL AND p.password_hash LIKE '!%'""");
+            rs.next();
+            assertThat(rs.getLong(1)).as("staff can sign in at the customer IdP again after V48's undo").isZero();
         }
 
         // and forward again: the next #21 core start re-applies V45
         flyway("fsp_undo", "classpath:db/migration", "classpath:db/seed/system").migrate();
         Map<String, Long> redone = new TreeMap<>();
         // per-plane copies share a name: compare their sum with the single pre-split table
-        rowCounts("fsp_undo").forEach((q, n) -> redone.merge(q.substring(q.indexOf('.') + 1), n, Long::sum));
+        rowCounts("fsp_undo").forEach((q, n) -> {
+            if (!q.startsWith("idp_workforce.")) redone.merge(q.substring(q.indexOf('.') + 1), n, Long::sum); // V48 copies, checked above
+        });
         assertThat(redone.remove("tenant_registry")).isEqualTo(before.get("public.tenants"));
         assertThat(redone.remove("person_directory")).isEqualTo(before.get("public.persons"));
         assertThat(redone.remove("plane_event_inbox")).isZero();
@@ -294,7 +318,7 @@ class PlaneSchemaSplitTest {
      */
     static Map<String, Long> buildPreSplitEnvironmentWithMoney(String db) throws Exception {
         ExecResult r = pg.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-q", "-U", "fsp", "-d", db,
-            "-v", "core_owner_pw=owner-pw", "-v", "core_app_pw=core-pw", "-v", "idp_app_pw=idp-pw", "-v", "bo_app_pw=bo-pw",
+            "-v", "core_owner_pw=owner-pw", "-v", "core_app_pw=core-pw", "-v", "idp_app_pw=idp-pw", "-v", "bo_app_pw=bo-pw", "-v", "idp_wf_app_pw=idp-wf-pw",
             "-f", "/opt/fsp/db/fsp-platform-roles.sql");
         assertThat(r.getExitCode()).as("roles script: " + r.getStderr()).isZero();
         Path upTo44 = LeastPrivilegeRolesTest.migrationsUpTo(44, "pre-split");

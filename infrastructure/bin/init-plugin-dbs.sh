@@ -26,7 +26,7 @@ SQL
 # dev volume it also hands the superuser-created tables to fsp_core_owner.
 ROLES_SQL="$(cd "$(dirname "$0")/.." && pwd)/db/fsp-platform-roles.sql"
 docker exec -i "$CONTAINER" psql -U fsp -d fsp -v ON_ERROR_STOP=1 -q \
-  -v core_owner_pw=fsp_core_owner -v core_app_pw=fsp_core_app -v idp_app_pw=fsp_idp_app -v bo_app_pw=fsp_bo_app \
+  -v core_owner_pw=fsp_core_owner -v core_app_pw=fsp_core_app -v idp_app_pw=fsp_idp_app -v bo_app_pw=fsp_bo_app -v idp_wf_app_pw=fsp_idp_wf_app \
   <"$ROLES_SQL"
 echo "platform roles ready: fsp_core_owner, fsp_core_app, fsp_idp_app"
 

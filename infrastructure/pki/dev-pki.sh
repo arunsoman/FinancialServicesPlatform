@@ -9,6 +9,9 @@
 #   bff-workload.p12 / gateway-workload.p12      workload mTLS client identities (guide §2)
 #   ca-trust.p12                     truststore containing only the dev CA
 #   idp-signing.pem                  IdP token-signing RSA keypair (PKCS#8; RS256 JWT/JWKS)
+#   idp-workforce-signing.pem        staff IdP token-signing RSA keypair (#21 Phase 4a)
+#   bff-backoffice-client.pem        staff BFF private_key_jwt key (P-256) + .pub.pem public half
+#   idp-workforce-clients.json       staff IdP's registered sign-in clients (public keys only)
 #
 # Usage: bash infrastructure/pki/dev-pki.sh   (idempotent; regenerates everything)
 set -euo pipefail
@@ -77,6 +80,15 @@ openssl x509 -req -in gateway-workload.csr -CA ca.crt -CAkey ca.key -CAcreateser
 
 echo "==> 6/8 idp token-signing key (RS256; gateway verifies via /idp/jwks)"
 [ -f idp-signing.pem ] || openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out idp-signing.pem >/dev/null 2>&1
+# #21 Phase 4a: the staff IdP signs with its OWN key (never the customer IdP's)
+[ -f idp-workforce-signing.pem ] || openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out idp-workforce-signing.pem >/dev/null 2>&1
+# The staff BFF's private_key_jwt key (P-256). The staff IdP accepts only registered keys: it
+# gets the PUBLIC half through idp-workforce-clients.json; the private half stays with the BFF.
+[ -f bff-backoffice-client.pem ] || openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out bff-backoffice-client.pem >/dev/null 2>&1
+openssl pkey -in bff-backoffice-client.pem -pubout -out bff-backoffice-client.pub.pem >/dev/null 2>&1
+cat > idp-workforce-clients.json <<'JSON'
+{"clients":[{"clientId":"fsp-bff-backoffice","publicKeyFile":"bff-backoffice-client.pub.pem"}]}
+JSON
 
 echo "==> 7/8 PKCS12 keystores (Spring server.ssl)"
 # server identities

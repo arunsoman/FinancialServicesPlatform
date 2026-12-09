@@ -7,6 +7,7 @@ include(
     "core-backoffice",
     "bff",
     "idp",
+    "idp-workforce",
     "gateway",
     "emi",
     "psp",

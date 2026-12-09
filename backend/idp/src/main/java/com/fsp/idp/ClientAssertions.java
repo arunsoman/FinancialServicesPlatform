@@ -65,6 +65,19 @@ final class ClientAssertions {
         }
     }
 
+    /** The assertion's claimed {@code iss}, NOT verified: only to look up which registered key to
+     *  verify it with ({@link #validateRegistered}). Null when the assertion is malformed. */
+    static String unverifiedIssuer(String assertion) {
+        try {
+            String[] parts = assertion.split("\\.");
+            if (parts.length != 3) return null;
+            String iss = MAPPER.readTree(Base64.getUrlDecoder().decode(parts[1])).path("iss").asString("");
+            return iss.isBlank() || iss.length() > 128 ? null : iss;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     /** @return the client id (assertion iss/sub) if the assertion is valid, else null. */
     static String validate(String assertion, String expectedIssuer) {
         if (assertion == null || assertion.isBlank()) {

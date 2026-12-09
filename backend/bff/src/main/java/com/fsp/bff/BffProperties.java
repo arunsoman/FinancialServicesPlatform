@@ -28,6 +28,21 @@ public class BffProperties {
     public String getLoginRedirectUri() { return loginRedirectUri; }
     public void setLoginRedirectUri(String v) { this.loginRedirectUri = v; }
 
+    /** OAuth client id this BFF signs in as (the staff BFF: fsp-bff-backoffice, #21 Phase 4a). */
+    private String clientId = "fsp-bff";
+    /**
+     * PKCS#8 PEM of the P-256 private_key_jwt key. Blank: a key is generated at every start and
+     * sent in the assertion (customer IdP today). Set: the deploy-provided key whose public half
+     * the IdP has registered; the assertion then names it by kid only. The staff IdP accepts
+     * registered keys only, so the staff BFF must set this.
+     */
+    private String clientKeyFile = "";
+
+    public String getClientId() { return clientId; }
+    public void setClientId(String v) { this.clientId = v; }
+    public String getClientKeyFile() { return clientKeyFile; }
+    public void setClientKeyFile(String v) { this.clientKeyFile = v; }
+
     /** Red-team P1 fix: browser origins allowed to make state-changing BFF calls. */
     private String allowedOrigins = "http://localhost:5173,http://127.0.0.1:5173";
 

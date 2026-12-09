@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ParInteractionWindowTest {
 
-    private final ParService par = new ParService(null, null);
+    private final ParService par = new ParService(null, null, null);
 
     @SuppressWarnings("unchecked")
     private void put(String uri, Instant createdAt) throws Exception {

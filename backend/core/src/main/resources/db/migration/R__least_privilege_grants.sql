@@ -12,7 +12,8 @@ DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fsp_core_app')
        OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fsp_idp_app')
-       OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fsp_bo_app') THEN
+       OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fsp_bo_app')
+       OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fsp_idp_wf_app') THEN
         RAISE EXCEPTION 'least-privilege roles missing: run infrastructure/db/fsp-platform-roles.sql '
                         'as the database superuser first (make db-init locally; deploy.sh on servers)';
     END IF;
@@ -64,4 +65,29 @@ BEGIN
     -- audit: append only
     GRANT INSERT ON engagement.audit_log TO fsp_idp_app;
     GRANT USAGE ON SEQUENCE engagement.audit_log_id_seq TO fsp_idp_app;
+
+    -- Staff IdP, idp-workforce (#21 Phase 4a): the idp_workforce schema and nothing else, and no
+    -- other role may use idp_workforce at all. The owner's default privileges grant every new
+    -- table to fsp_core_app, so they are taken back here explicitly.
+    IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'idp_workforce') THEN
+        REVOKE ALL ON ALL TABLES    IN SCHEMA idp_workforce FROM fsp_core_app, fsp_idp_app, fsp_bo_app;
+        REVOKE ALL ON ALL SEQUENCES IN SCHEMA idp_workforce FROM fsp_core_app, fsp_idp_app, fsp_bo_app;
+        REVOKE ALL ON SCHEMA idp_workforce FROM fsp_core_app, fsp_idp_app, fsp_bo_app;
+
+        REVOKE ALL ON ALL TABLES    IN SCHEMA public, engagement, back_office, idp_customer, fsp_notifications FROM fsp_idp_wf_app;
+        REVOKE ALL ON ALL SEQUENCES IN SCHEMA public, engagement, back_office, idp_customer, fsp_notifications FROM fsp_idp_wf_app;
+        REVOKE ALL ON SCHEMA public, engagement, back_office, idp_customer, fsp_notifications FROM fsp_idp_wf_app;
+        GRANT USAGE ON SCHEMA idp_workforce TO fsp_idp_wf_app;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON
+            idp_workforce.idp_configs, idp_workforce.idp_identities, idp_workforce.idp_refresh_tokens,
+            idp_workforce.oauth_clients, idp_workforce.client_grants, idp_workforce.password_resets,
+            idp_workforce.user_mfa, idp_workforce.mfa_challenges, idp_workforce.passkeys
+          TO fsp_idp_wf_app;
+        -- staff directory: sign-in reads, password and enrolment writes; people are not created here
+        GRANT SELECT, UPDATE ON idp_workforce.persons TO fsp_idp_wf_app;
+        GRANT SELECT ON idp_workforce.tenants TO fsp_idp_wf_app;
+        -- audit: append only
+        GRANT INSERT ON idp_workforce.audit_log TO fsp_idp_wf_app;
+        GRANT USAGE ON SEQUENCE idp_workforce.audit_log_id_seq TO fsp_idp_wf_app;
+    END IF;
 END $$;

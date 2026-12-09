@@ -21,6 +21,9 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+        # #21 Phase 4a: one naming strategy for both IdP builds; on the staff build (marker
+        # backoffice) it maps every entity to schema idp_workforce.
+        physical_naming_strategy: com.fsp.idp.PlaneSchemaNaming
 fsp:
   idp:
     # Issuer identity of the NATIVE FSP IdP. Third-party overrides change the issuer per tenant.

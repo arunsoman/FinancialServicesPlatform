@@ -127,9 +127,12 @@ public class ParService {
         return t;
     }
 
-    public ParService(JwtService jwt, IdpProperties props) {
+    private final ClientAuthenticator clients;
+
+    public ParService(JwtService jwt, IdpProperties props, ClientAuthenticator clients) {
         this.jwt = jwt;
         this.props = props;
+        this.clients = clients;
     }
 
     public record ParRequestData(
@@ -268,6 +271,21 @@ public class ParService {
      * Store authorization code after user consent.
      */
     public String storeAuthCode(ParRequestData parData, UUID personId, UUID tenantId) {
+        // #21 Phase 4a: the staff desk mints a code ONLY after a verified passkey. A password
+        // (or password change) alone can never end in a staff authorization code.
+        if (IdpPlane.current().workforce()) {
+            throw new IllegalStateException("staff sign-in requires a passkey proof (storeAuthCodeAfterPasskey)");
+        }
+        return mintAuthCode(parData, personId, tenantId);
+    }
+
+    /** Staff desk: the authorization code for the person a passkey was just verified for. */
+    public String storeAuthCodeAfterPasskey(ParRequestData parData, PasskeyService.Proof proof, UUID tenantId) {
+        if (proof == null) throw new IllegalStateException("no passkey proof");
+        return mintAuthCode(parData, proof.personId(), tenantId);
+    }
+
+    private String mintAuthCode(ParRequestData parData, UUID personId, UUID tenantId) {
         String authCode = "auth_" + UUID.randomUUID().toString().replace("-", "");
         AuthCodeData data = new AuthCodeData(
             parData.clientId(),
@@ -316,8 +334,8 @@ public class ParService {
     }
 
     private String validateClientAssertion(String clientAssertion) {
-        // ES256 assertion with embedded public JWK, bound to the issuer (FAPI 2.0)
-        String clientId = ClientAssertions.validate(clientAssertion, props.getIssuer());
+        // private_key_jwt bound to the issuer (FAPI 2.0); the staff IdP accepts registered keys only
+        String clientId = clients.authenticate(clientAssertion);
         if (clientId == null) {
             log.warn("client_assertion_validation_failed");
         }

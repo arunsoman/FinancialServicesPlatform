@@ -15,15 +15,21 @@ public class IdpJwtBeanConfig {
 
     @Bean
     public JwtService jwtService(IdpProperties props) {
-        JwtService jwt = new JwtService(resolveSigningKey(props.getSigningKeyPath()), props.getIssuer());
+        JwtService jwt = new JwtService(resolveSigningKey(props.getSigningKeyPath()), props.getIssuer(), props.getSigningKeyId());
         if (!jwt.canSign()) {
-            throw new IllegalStateException("idp_signing_key_missing run 'make pki' (idp-signing.pem)");
+            throw new IllegalStateException("idp_signing_key_missing run 'make pki' (" + devKeyFile() + ")");
         }
         return jwt;
     }
 
-    /** Signing key lookup via the shared relative-only PkiKeyResolver (launcher-cwd-independent). */
-    private static java.nio.file.Path resolveSigningKey(String configured) {
-        return PkiKeyResolver.resolve(configured, "idp-signing.pem");
+    /** Signing key lookup via the shared relative-only PkiKeyResolver (launcher-cwd-independent).
+     *  The dev fallback file follows the plane: the staff IdP can never fall back to the customer
+     *  IdP's key (#21 Phase 4a: each IdP has its own keys). */
+    static java.nio.file.Path resolveSigningKey(String configured) {
+        return PkiKeyResolver.resolve(configured, devKeyFile());
+    }
+
+    static String devKeyFile() {
+        return IdpPlane.current().workforce() ? "idp-workforce-signing.pem" : "idp-signing.pem";
     }
 }

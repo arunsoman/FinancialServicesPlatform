@@ -1,0 +1,45 @@
+# idp-workforce: the staff sign-in desk (#21 Phase 4a, ADR-0001 §8.5). Same code as :idp; the jar's
+# plane marker (backoffice) switches on the staff rules: registered clients only, password +
+# passkey, no password grant, no OTP/reset/machine clients, schema idp_workforce only.
+server:
+  port: ${FSP_IDP_WF_PORT:8092}
+  tomcat:
+    use-relative-redirects: true
+spring:
+  application:
+    name: fsp-idp-workforce
+  datasource:
+    url: ${FSP_DB_URL:jdbc:postgresql://localhost:5432/fsp}
+    # Own role, own schema: cannot read Engagement or the customer IdP (guard refuses otherwise).
+    username: ${FSP_IDP_WF_DB_USER:fsp_idp_wf_app}
+    password: ${FSP_IDP_WF_DB_PASSWORD:fsp_idp_wf_app}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        physical_naming_strategy: com.fsp.idp.PlaneSchemaNaming
+fsp:
+  idp:
+    # Its own issuer and signing key: a customer-IdP token can never pass as a staff token.
+    issuer: ${FSP_IDP_WF_ISSUER:https://idp-workforce.fsp.local}
+    audience: ${FSP_IDP_WF_AUDIENCE:fsp-staff-api}
+    access-token-ttl-seconds: ${FSP_IDP_WF_TOKEN_TTL:600}
+    signing-key-path: ${FSP_IDP_WF_SIGNING_KEY:../infrastructure/pki/dev/idp-workforce-signing.pem}
+    signing-key-id: ${FSP_IDP_WF_SIGNING_KEY_ID:fsp-idp-workforce-1}
+    internal-credential: ${FSP_INTERNAL_CREDENTIAL_IDP_WF:}
+    # Public origin of the staff console's gateway (enrolment links point here)
+    public-base-url: ${FSP_IDP_WF_PUBLIC_BASE_URL:http://localhost:8190}
+    # Sign-in clients (the staff BFF) and their public keys; no file = no client accepted
+    registered-clients-file: ${FSP_IDP_WF_CLIENTS_FILE:../infrastructure/pki/dev/idp-workforce-clients.json}
+    passkey:
+      rp-id: ${FSP_IDP_WF_RP_ID:localhost}
+      rp-name: FSP Back Office
+      origins: ${FSP_IDP_WF_PASSKEY_ORIGINS:http://localhost:8190}
+      challenge-seconds: 300
+logging:
+  pattern:
+    console: "ts=%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX,UTC} level=%p traceId=%X{traceId} tenantId=%X{tenantId} userId=%X{userId} logger=%c{1} msg=%m ex=%replace(%ex){'\n',' | '}%n"

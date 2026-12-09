@@ -1,7 +1,6 @@
 package com.fsp.idp;
 
 import com.fsp.shared.JwtService;
-import com.fsp.shared.PkiKeyResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -48,11 +47,14 @@ public class IdpTokenService {
     private final long ttlSeconds;
     private final IdpProperties props;
     private final RefreshTokens refreshTokens;
+    private final ClientAuthenticator clients;
 
     public IdpTokenService(PPersonRepository persons, PTenantRepository tenants,
                            IdpConfigRepository configs, IdpAuthService auth, JdbcTemplate jdbc,
-                           IdpProperties props, LoginThrottle throttle, RefreshTokens refreshTokens) {
+                           IdpProperties props, LoginThrottle throttle, RefreshTokens refreshTokens,
+                           ClientAuthenticator clients) {
         this.refreshTokens = refreshTokens;
+        this.clients = clients;
         this.persons = persons;
         this.tenants = tenants;
         this.configs = configs;
@@ -61,15 +63,10 @@ public class IdpTokenService {
         this.ttlSeconds = props.getAccessTokenTtlSeconds();
         this.props = props;
         this.throttle = throttle;
-        this.jwt = new JwtService(resolveSigningKey(props.getSigningKeyPath()), props.getIssuer());
+        this.jwt = new JwtService(IdpJwtBeanConfig.resolveSigningKey(props.getSigningKeyPath()), props.getIssuer(), props.getSigningKeyId());
         if (!jwt.canSign()) {
-            throw new IllegalStateException("idp_signing_key_missing run 'make pki' (idp-signing.pem)");
+            throw new IllegalStateException("idp_signing_key_missing run 'make pki' (" + IdpJwtBeanConfig.devKeyFile() + ")");
         }
-    }
-
-    /** Signing key lookup via the shared relative-only PkiKeyResolver (launcher-cwd-independent). */
-    private static java.nio.file.Path resolveSigningKey(String configured) {
-        return PkiKeyResolver.resolve(configured, "idp-signing.pem");
     }
 
     public IdpDtos.TokenResponse grantPassword(IdpDtos.TokenGrant grant) {
@@ -105,16 +102,6 @@ public class IdpTokenService {
             throw new IdpProblemException(new IdpDtos.IdpProblem(
                 "ACTIVATION_PENDING", "Activate your account from the link or code we sent you", 403));
         }
-        throttle.success(grant.username());
-        // F-8: persons born with the bootstrap password must set their own at first
-        // sign-in — the hosted surface (authorize callback) intercepts this code and
-        // renders the change page; a direct token grant simply gets the 403.
-        if (person.mustChangePassword) {
-            log.info("idp_password_change_required username={}", grant.username());
-            throw new IdpProblemException(new IdpDtos.IdpProblem(
-                "PASSWORD_CHANGE_REQUIRED", "Choose your own password to continue", 403));
-        }
-
         PTenant tenant = tenants.findById(person.tenantId)
             .orElseThrow(() -> new IdpProblemException(new IdpDtos.IdpProblem(
                 "TENANT_MISSING", "Identity is not linked to a tenant", 409)));
@@ -132,6 +119,40 @@ public class IdpTokenService {
             throw new IdpProblemException(new IdpDtos.IdpProblem(
                 "IDP_EXTERNAL_FEDERATION_PENDING",
                 "Tenant uses a third-party IdP; federated login arrives with the FAPI2 slice", 503));
+        }
+
+        // #21 Phase 4a: platform staff sign in only at the staff desk (idp-workforce), and the
+        // staff desk serves platform staff only. Checked before any password-change detour.
+        boolean staff = tenant.parentTenantId == null;
+        if (staff != IdpPlane.current().workforce()) {
+            log.warn("idp_login_failed username={} reason={}", grant.username(),
+                staff ? "staff_use_workforce_idp" : "not_staff");
+            throw new IdpProblemException(new IdpDtos.IdpProblem(
+                "STAFF_SIGN_IN_ELSEWHERE", staff
+                    ? "Back-office staff sign in through the staff console"
+                    : "Invalid username or password", staff ? 403 : 401));
+        }
+        // The staff desk never mints a token from a password: the password only opens the passkey
+        // step (hosted flow); the throttle clears only after the passkey. A staff member who must
+        // still choose a password, or has no passkey, enrols through their one-time link instead.
+        if (IdpPlane.current().workforce()) {
+            if (person.mustChangePassword) {
+                log.warn("idp_login_failed username={} reason=enrolment_required", grant.username());
+                throw new IdpProblemException(new IdpDtos.IdpProblem(
+                    "ENROLMENT_REQUIRED", "Finish enrolment from your one-time link first", 403));
+            }
+            log.info("idp_passkey_step username={}", grant.username());
+            throw new IdpProblemException(new IdpDtos.IdpProblem(
+                "PASSKEY_REQUIRED", "Confirm with your passkey to continue", 401));
+        }
+        throttle.success(grant.username());
+        // F-8: persons born with the bootstrap password must set their own at first
+        // sign-in — the hosted surface (authorize callback) intercepts this code and
+        // renders the change page; a direct token grant simply gets the 403.
+        if (person.mustChangePassword) {
+            log.info("idp_password_change_required username={}", grant.username());
+            throw new IdpProblemException(new IdpDtos.IdpProblem(
+                "PASSWORD_CHANGE_REQUIRED", "Choose your own password to continue", 403));
         }
 
         // V30 MFA: a person with an enrolled second factor must pass the channel OTP step here —
@@ -162,7 +183,7 @@ public class IdpTokenService {
                 "INVALID_TOKEN", "Bearer token required", 401));
         }
         JwtService.Claims claims = jwt.verify(authorization.substring(7).trim(),
-            jwt.jwksMap(jwt.jwksJson()), jwt.issuer(), JwtService.DEFAULT_AUDIENCE);
+            jwt.jwksMap(jwt.jwksJson()), jwt.issuer(), props.getAudience());
         if (claims == null) {
             throw new IdpProblemException(new IdpDtos.IdpProblem(
                 "INVALID_TOKEN", "Bearer token invalid or expired", 401));
@@ -171,7 +192,7 @@ public class IdpTokenService {
     }
 
     public IdpDtos.IntrospectionResponse introspect(String token) {
-        var claims = jwt.verify(token, jwt.jwksMap(jwt.jwksJson()), jwt.issuer(), JwtService.DEFAULT_AUDIENCE);
+        var claims = jwt.verify(token, jwt.jwksMap(jwt.jwksJson()), jwt.issuer(), props.getAudience());
         if (claims == null) {
             return new IdpDtos.IntrospectionResponse(false, null, null, null, null, null);
         }
@@ -266,13 +287,15 @@ public class IdpTokenService {
             .orElseThrow(() -> new IdpProblemException(new IdpDtos.IdpProblem(
                 "TENANT_MISSING", "Tenant not found", 409)));
 
+        if ((tenant.parentTenantId == null) != IdpPlane.current().workforce()) {
+            log.warn("idp_token_refused reason=wrong_desk personId={}", person.id);
+            throw new IdpProblemException(new IdpDtos.IdpProblem(
+                "STAFF_SIGN_IN_ELSEWHERE", "Back-office staff sign in through the staff console", 403));
+        }
         List<String> roles = roleKeys(person.id);
-        Instant now = Instant.now();
 
         // 5. Issue access token with cnf.jkt claim (thumbprint of client's DPoP key)
-        String token = jwt.signWithCnf(new JwtService.Claims(
-            person.id.toString(), tenant.id.toString(), person.username, clientId,
-            roles, now, now.plusSeconds(ttlSeconds), JwtService.DEFAULT_AUDIENCE), clientId, JwtService.DEFAULT_AUDIENCE, jkt);
+        String token = mint(person, tenant, clientId, roles, jkt);
 
         IdpDtos.TokenClaims claims = new IdpDtos.TokenClaims(
             person.id.toString(), person.username, person.fullName, tenant.id.toString(),
@@ -317,6 +340,8 @@ public class IdpTokenService {
             : !"ACTIVE".equals(person.status) ? "person_inactive"
             : tenant == null ? "tenant_missing"
             : ("SUSPENDED".equals(tenant.status) || "TERMINATED".equals(tenant.status)) ? "tenant_" + tenant.status.toLowerCase()
+            // #21 Phase 4a: a staff session started at the customer IdP before the move ends here
+            : ((tenant.parentTenantId == null) != IdpPlane.current().workforce()) ? "wrong_desk"
             : null;
         if (blocked != null) {
             refreshTokens.revoke(refreshToken, clientId, blocked);
@@ -324,10 +349,7 @@ public class IdpTokenService {
             throw new IdpProblemException(new IdpDtos.IdpProblem("INVALID_GRANT", "Sign in again", 400));
         }
         List<String> roles = roleKeys(person.id);
-        Instant now = Instant.now();
-        String token = jwt.signWithCnf(new JwtService.Claims(
-            person.id.toString(), tenant.id.toString(), person.username, clientId,
-            roles, now, now.plusSeconds(ttlSeconds), JwtService.DEFAULT_AUDIENCE), clientId, JwtService.DEFAULT_AUDIENCE, jkt);
+        String token = mint(person, tenant, clientId, roles, jkt);
         refreshTokens.touch(rt.id());
         IdpDtos.TokenClaims claims = new IdpDtos.TokenClaims(
             person.id.toString(), person.username, person.fullName, tenant.id.toString(),
@@ -465,8 +487,8 @@ public class IdpTokenService {
     }
 
     private String validateClientAssertion(String clientAssertion) {
-        // ES256 assertion with embedded public JWK, bound to the issuer (FAPI 2.0)
-        String clientId = ClientAssertions.validate(clientAssertion, props.getIssuer());
+        // private_key_jwt bound to the issuer (FAPI 2.0); the staff IdP accepts registered keys only
+        String clientId = clients.authenticate(clientAssertion);
         if (clientId == null) {
             log.warn("client_assertion_validation_failed");
         }
@@ -548,7 +570,25 @@ public class IdpTokenService {
         return new IdpDtos.TokenResponse(token, "DPoP", ttl, claims);
     }
 
+    /** RFC 8176 methods behind every staff token: password + hardware-bound passkey (user verified).
+     *  The staff desk issues an auth code only after a verified passkey ({@link ParService}), so
+     *  every staff token, refreshed or not, carries this. */
+    static final List<String> STAFF_AMR = List.of("pwd", "hwk", "user", "mfa");
+
+    /** DPoP-bound access token for this IdP's audience; staff tokens also carry {@link #STAFF_AMR}. */
+    private String mint(PPerson person, PTenant tenant, String clientId, List<String> roles, String jkt) {
+        Instant now = Instant.now();
+        String audience = props.getAudience();
+        return jwt.signWithCnf(new JwtService.Claims(
+                person.id.toString(), tenant.id.toString(), person.username, clientId,
+                roles, now, now.plusSeconds(ttlSeconds), audience), clientId, audience, jkt,
+            IdpPlane.current().workforce() ? STAFF_AMR : null);
+    }
+
     private List<String> roleKeys(UUID personId) {
+        // Roles in a token are advisory (core is the sole PDP). The staff desk cannot see
+        // Engagement's role tables at all, so staff tokens carry none: core decides from its own data.
+        if (IdpPlane.current().workforce()) return List.of();
         try {
             return jdbc.queryForList("""
                 SELECT DISTINCT r.key FROM user_roles ur

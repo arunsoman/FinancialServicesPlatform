@@ -86,6 +86,24 @@ public final class Es256 {
         }
     }
 
+    /** Public-only P-256 JWK (kty, crv, x, y) in RFC 7638 member order. */
+    public static Map<String, Object> publicJwk(ECPublicKey key) {
+        Map<String, Object> jwk = new java.util.LinkedHashMap<>();
+        jwk.put("crv", "P-256");
+        jwk.put("kty", "EC");
+        jwk.put("x", B64.encodeToString(fixed(key.getW().getAffineX())));
+        jwk.put("y", B64.encodeToString(fixed(key.getW().getAffineY())));
+        return jwk;
+    }
+
+    private static byte[] fixed(java.math.BigInteger v) {
+        byte[] raw = v.toByteArray();
+        byte[] out = new byte[32];
+        int copy = Math.min(raw.length, 32);
+        System.arraycopy(raw, raw.length - copy, out, 32 - copy, copy);
+        return out;
+    }
+
     /** Derive the public point Q = d·G for a P-256 private key. */
     public static ECPublicKey publicOf(ECPrivateKey priv) throws java.security.GeneralSecurityException {
         var spec = priv.getParams();

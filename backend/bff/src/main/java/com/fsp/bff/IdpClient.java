@@ -36,7 +36,6 @@ import java.util.UUID;
 public class IdpClient {
 
     private static final Logger log = LoggerFactory.getLogger(IdpClient.class);
-    private static final String CLIENT_ID = "fsp-bff";
 
     /** Response of the IdP token grant (mirrors IdpDtos, BFF-local record per §2b). */
     public record TokenClaims(String userId, String username, String fullName, String tenantId,
@@ -53,11 +52,22 @@ public class IdpClient {
 
     /** Long-lived client key pair for private_key_jwt (in production: Vault/HSM). */
     private final KeyPair clientKeyPair;
+    /** RFC 7638 thumbprint of the registered client key; null when the key is per-start. */
+    private final String clientKeyId;
 
     public IdpClient(BffProperties props) {
         this.props = props;
         this.rest = RestClient.builder().baseUrl(props.getGateway().getBaseUrl()).build();
-        this.clientKeyPair = generateP256();
+        String keyFile = props.getClientKeyFile();
+        if (keyFile != null && !keyFile.isBlank()) {
+            this.clientKeyPair = com.fsp.shared.Es256.loadOrCreate(java.nio.file.Path.of(keyFile), false);
+            this.clientKeyId = com.fsp.shared.JwtService.jwkThumbprint(mapper.valueToTree(
+                com.fsp.shared.Es256.publicJwk((ECPublicKey) clientKeyPair.getPublic())));
+            log.info("bff_client_key registered clientId={} kid={}", props.getClientId(), clientKeyId);
+        } else {
+            this.clientKeyPair = generateP256();
+            this.clientKeyId = null;
+        }
     }
 
     private static KeyPair generateP256() {
@@ -176,7 +186,7 @@ public class IdpClient {
 
         // Minimal authorization URL (FAPI 2.0 §5.3.2): only client_id + request_uri
         String authzUrl = props.getAuthorizeUrlBase() + "/idp/authorize"
-            + "?client_id=" + CLIENT_ID
+            + "?client_id=" + props.getClientId()
             + "&request_uri=" + java.net.URLEncoder.encode(requestUri, java.nio.charset.StandardCharsets.UTF_8);
 
         throw new ParFlowInitiated(authzUrl, state);
@@ -274,11 +284,12 @@ public class IdpClient {
             Map<String, Object> header = new LinkedHashMap<>();
             header.put("alg", "ES256");
             header.put("typ", "JWT");
-            header.put("jwk", publicJwk((ECPublicKey) clientKeyPair.getPublic()));
+            if (clientKeyId != null) header.put("kid", clientKeyId);
+            else header.put("jwk", publicJwk((ECPublicKey) clientKeyPair.getPublic()));
 
             Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("iss", CLIENT_ID);
-            payload.put("sub", CLIENT_ID);
+            payload.put("iss", props.getClientId());
+            payload.put("sub", props.getClientId());
             payload.put("aud", props.getIdpIssuer()); // FAPI 2.0: aud = issuer identifier as STRING
             payload.put("jti", UUID.randomUUID().toString());
             payload.put("exp", now + 60);

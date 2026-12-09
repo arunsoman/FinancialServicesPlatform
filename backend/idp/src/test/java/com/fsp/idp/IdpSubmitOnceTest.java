@@ -20,7 +20,8 @@ class IdpSubmitOnceTest {
     private final IdpController controller = new IdpController(
         mock(IdpTokenService.class), mock(ParService.class), mock(IdpAuthService.class),
         mock(IdpProperties.class), mock(JdbcTemplate.class), mock(PPersonRepository.class),
-        mock(IdpActivationService.class));
+        mock(IdpActivationService.class), mock(PasskeyService.class), mock(StaffEnrolmentService.class),
+        mock(LoginThrottle.class));
 
     private String render(String name, Object... args) throws Exception {
         Method m = IdpController.class.getDeclaredMethod(name, String.class, String.class);

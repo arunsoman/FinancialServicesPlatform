@@ -304,7 +304,7 @@ public class LeastPrivilegeRolesTest {
 
     static void runRolesScript(String db) throws IOException, InterruptedException {
         ExecResult r = pg.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-q", "-U", "fsp", "-d", db,
-            "-v", "core_owner_pw=owner-pw", "-v", "core_app_pw=core-pw", "-v", "idp_app_pw=idp-pw", "-v", "bo_app_pw=bo-pw",
+            "-v", "core_owner_pw=owner-pw", "-v", "core_app_pw=core-pw", "-v", "idp_app_pw=idp-pw", "-v", "bo_app_pw=bo-pw", "-v", "idp_wf_app_pw=idp-wf-pw",
             "-f", "/opt/fsp/db/fsp-platform-roles.sql");
         assertThat(r.getExitCode()).as("roles script on " + db + ": " + r.getStderr()).isZero();
     }

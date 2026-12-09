@@ -41,11 +41,19 @@ public final class JwtService {
 
     private final RSAPrivateCrtKey privateKey;
     private final String issuer;
+    /** Key id published in the JWKS and stamped on every token. Each issuer has its own (#21: the
+     *  workforce IdP's key never shares an id with the customer IdP's). */
+    private final String kid;
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     public JwtService(Path signingKeyPem, String issuer) {
+        this(signingKeyPem, issuer, KID);
+    }
+
+    public JwtService(Path signingKeyPem, String issuer, String kid) {
         this.issuer = issuer;
+        this.kid = kid == null || kid.isBlank() ? KID : kid;
         RSAPrivateCrtKey key = null;
         if (signingKeyPem != null && Files.exists(signingKeyPem)) {
             try {
@@ -76,12 +84,21 @@ public final class JwtService {
      * @param jkt JWK thumbprint (base64url-encoded SHA-256 of canonical JWK) or null
      */
     public String signWithCnf(Claims claims, String clientId, String audience, String jkt) {
+        return signWithCnf(claims, clientId, audience, jkt, null);
+    }
+
+    /**
+     * As {@link #signWithCnf(Claims, String, String, String)}, plus the RFC 8176 {@code amr}
+     * (authentication methods) claim, e.g. {@code ["pwd","hwk","mfa"]} after password + passkey.
+     * Resource servers that need proof of a phishing-resistant factor read it from the token.
+     */
+    public String signWithCnf(Claims claims, String clientId, String audience, String jkt, List<String> amr) {
         if (privateKey == null) throw new IllegalStateException("idp has no signing key");
         long now = Instant.now().getEpochSecond();
         Map<String, Object> header = new LinkedHashMap<>();
         header.put("alg", "RS256");
         header.put("typ", "JWT");
-        header.put("kid", KID);
+        header.put("kid", kid);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("iss", issuer);
         payload.put("aud", audience == null ? DEFAULT_AUDIENCE : audience);
@@ -98,6 +115,9 @@ public final class JwtService {
             Map<String, String> cnf = new LinkedHashMap<>();
             cnf.put("jkt", jkt);
             payload.put("cnf", cnf);
+        }
+        if (amr != null && !amr.isEmpty()) {
+            payload.put("amr", List.copyOf(amr));
         }
         return doSign(header, payload);
     }
@@ -243,6 +263,18 @@ public final class JwtService {
     /** Verify against the published JWKS (gateway fetched from IdP). Enforces iss/aud/exp/nbf. */
     public Claims verify(String token, Map<String, JsonNode> jwksByKeyId, String expectedIssuer,
                          String expectedAudience) {
+        JsonNode payload = verifiedPayload(token, jwksByKeyId, expectedIssuer, expectedAudience);
+        return payload == null ? null : toClaims(payload);
+    }
+
+    /**
+     * Verifies signature, exp/nbf, iss and aud exactly like {@link #verify}, and returns the whole
+     * payload so a caller can also check claims outside {@link Claims} ({@code amr}, {@code cnf}).
+     * Null when anything fails.
+     */
+    public static JsonNode verifiedPayload(String token, Map<String, JsonNode> jwksByKeyId,
+                                           String expectedIssuer, String expectedAudience) {
+        if (token == null) return null;
         String[] parts = token.split("\\.");
         if (parts.length != 3) return null;
         try {
@@ -262,7 +294,7 @@ public final class JwtService {
             if (now < payload.path("nbf").asLong(0)) return null;
             if (expectedIssuer != null && !expectedIssuer.equals(payload.path("iss").asString())) return null;
             if (expectedAudience != null && !expectedAudience.equals(payload.path("aud").asString())) return null;
-            return toClaims(payload);
+            return payload;
         } catch (Exception e) {
             return null;
         }
@@ -297,7 +329,7 @@ public final class JwtService {
         RSAPublicKey pub = (RSAPublicKey) publicKeyFrom(privateKey);
         try {
             return MAPPER.writeValueAsString(Map.of("keys", List.of(Map.of(
-                "kty", "RSA", "use", "sig", "alg", "RS256", "kid", KID,
+                "kty", "RSA", "use", "sig", "alg", "RS256", "kid", kid,
                 "n", b64u(toBytesUnsigned(pub.getModulus())),
                 "e", b64u(toBytesUnsigned(pub.getPublicExponent()))))));
         } catch (Exception e) {

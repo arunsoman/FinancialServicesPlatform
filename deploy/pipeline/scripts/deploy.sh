@@ -73,7 +73,7 @@ ensure_plugin_secrets() {
   # FSP_CORE_DB_* / FSP_IDP_DB_PASSWORD / FSP_BO_DB_PASSWORD: least-privilege database roles (#21)
   for n in POSTGRES_PASSWORD FSP_BOOTSTRAP_PASSWORD FSP_PERSON_PASSWORD \
            FSP_INTERNAL_CREDENTIAL FSP_INTERNAL_CREDENTIAL_IDP \
-           FSP_CORE_DB_OWNER_PASSWORD FSP_CORE_DB_PASSWORD FSP_IDP_DB_PASSWORD FSP_BO_DB_PASSWORD \
+           FSP_CORE_DB_OWNER_PASSWORD FSP_CORE_DB_PASSWORD FSP_IDP_DB_PASSWORD FSP_BO_DB_PASSWORD FSP_IDP_WF_DB_PASSWORD \
            FSP_INTERNAL_CREDENTIAL_BO FSP_PLANE_CREDENTIAL_ENGAGEMENT FSP_PLANE_CREDENTIAL_BO; do
     if ! grep -q "^$n=" "$env"; then
       if [ "$FSP_AUTOGEN_SECRETS" = 1 ]; then ensure_env_secret "$env" "$n"; else missing+=("secret $n"); fi
@@ -135,9 +135,10 @@ ensure_platform_db_roles() {
       -e CORE_PW="$(grep '^FSP_CORE_DB_PASSWORD=' "$env" | cut -d= -f2-)" \
       -e IDP_PW="$(grep '^FSP_IDP_DB_PASSWORD=' "$env" | cut -d= -f2-)" \
       -e BO_PW="$(grep '^FSP_BO_DB_PASSWORD=' "$env" | cut -d= -f2-)" \
+      -e IDP_WF_PW="$(grep '^FSP_IDP_WF_DB_PASSWORD=' "$env" | cut -d= -f2-)" \
       "$(container postgres)" \
       sh -c 'psql -v ON_ERROR_STOP=1 -U fsp -d fsp -q \
-               -v core_owner_pw="$OWNER_PW" -v core_app_pw="$CORE_PW" -v idp_app_pw="$IDP_PW" -v bo_app_pw="$BO_PW"' \
+               -v core_owner_pw="$OWNER_PW" -v core_app_pw="$CORE_PW" -v idp_app_pw="$IDP_PW" -v bo_app_pw="$BO_PW" -v idp_wf_app_pw="$IDP_WF_PW"' \
       <"$BUNDLE/db/fsp-platform-roles.sql"
   log "platform database roles present (fsp_core_owner, fsp_core_app, fsp_idp_app, fsp_bo_app)"
 }
