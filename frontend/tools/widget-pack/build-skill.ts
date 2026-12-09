@@ -42,9 +42,9 @@ function main() {
   writeFileSync(ENDPOINTS_FILE, JSON.stringify({ digest, endpoints }, null, 2) + '\n');
 
   const table = [
-    '| Method | BFF path | perm | risk | what |',
-    '|---|---|---|---|---|',
-    ...endpoints.map((e) => `| ${e.method} | \`${e.path}\` | ${e.permission ? `\`${e.permission}\`` : '—'} | ${e.risk} | ${e.title} |`),
+    '| Method | BFF path | plane | perm | risk | what |',
+    '|---|---|---|---|---|---|',
+    ...endpoints.map((e) => `| ${e.method} | \`${e.path}\` | ${e.plane} | ${e.permission ? `\`${e.permission}\`` : '—'} | ${e.risk} | ${e.title} |`),
   ].join('\n');
 
   const skill = readFileSync(TEMPLATE, 'utf8')

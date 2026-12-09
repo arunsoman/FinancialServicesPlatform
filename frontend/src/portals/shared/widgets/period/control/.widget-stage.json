@@ -1,0 +1,64 @@
+{
+  "id": "period.control",
+  "stage": "ui",
+  "ops": [
+    {
+      "name": "ledger.books",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/tenants/{tenantId}/books",
+      "status": "REUSE",
+      "opId": "ledger.book.list",
+      "permission": "gl.account.view",
+      "risk": "READ"
+    },
+    {
+      "name": "period.control.list",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/tenants/{tenantId}/books/{bookId}/periods",
+      "status": "REUSE",
+      "opId": "ledger.period.list",
+      "permission": "gl.account.view",
+      "risk": "READ"
+    }
+  ],
+  "createdAt": "2026-12-09T02:12:27.365Z",
+  "history": [
+    {
+      "at": "2026-12-09T02:12:27.366Z",
+      "event": "planned"
+    },
+    {
+      "at": "2026-12-09T02:12:30.537Z",
+      "event": "verify-failed"
+    }
+  ],
+  "verify": {
+    "at": "2026-12-09T02:12:30.537Z",
+    "ok": false,
+    "uiHash": "b8e233d01eb3f78f",
+    "steps": [
+      {
+        "step": "operations + code rules",
+        "ok": false
+      },
+      {
+        "step": "widgets:check",
+        "ok": true
+      },
+      {
+        "step": "tsc --noEmit (widget scope)",
+        "ok": true
+      },
+      {
+        "step": "eslint",
+        "ok": true
+      },
+      {
+        "step": "widgets:skill fresh (warning only in stage 1)",
+        "ok": true
+      }
+    ]
+  }
+}

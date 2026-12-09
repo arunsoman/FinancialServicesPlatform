@@ -1,0 +1,74 @@
+{
+  "id": "ledger.accounts",
+  "stage": "ui",
+  "ops": [
+    {
+      "name": "ledger.books",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/tenants/{tenantId}/books",
+      "status": "REUSE",
+      "opId": "ledger.book.list",
+      "permission": "gl.account.view",
+      "risk": "READ"
+    },
+    {
+      "name": "ledger.accounts.list",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/tenants/{tenantId}/books/{bookId}/gl-accounts",
+      "status": "REUSE",
+      "opId": "ledger.gl_account.list",
+      "permission": "gl.account.view",
+      "risk": "READ"
+    },
+    {
+      "name": "ledger.accounts.provision",
+      "kind": "command",
+      "method": "POST",
+      "path": "/api/tenants/{tenantId}/books/{bookId}/provision-default-coa",
+      "status": "REUSE",
+      "opId": "ledger.coa.provision",
+      "permission": "gl.account.create",
+      "risk": "WRITE"
+    }
+  ],
+  "createdAt": "2026-12-09T02:12:23.911Z",
+  "history": [
+    {
+      "at": "2026-12-09T02:12:23.911Z",
+      "event": "planned"
+    },
+    {
+      "at": "2026-12-09T02:12:27.296Z",
+      "event": "verify-failed"
+    }
+  ],
+  "verify": {
+    "at": "2026-12-09T02:12:27.296Z",
+    "ok": false,
+    "uiHash": "7f0946534dd23509",
+    "steps": [
+      {
+        "step": "operations + code rules",
+        "ok": false
+      },
+      {
+        "step": "widgets:check",
+        "ok": true
+      },
+      {
+        "step": "tsc --noEmit (widget scope)",
+        "ok": true
+      },
+      {
+        "step": "eslint",
+        "ok": true
+      },
+      {
+        "step": "widgets:skill fresh (warning only in stage 1)",
+        "ok": true
+      }
+    ]
+  }
+}

@@ -1,5 +1,5 @@
 {
-  "digest": "ec62b07263dae6c7e1d9da79ff191d2f9fc713fb3bf2d771398203782476239a",
+  "digest": "f6c9c7bc67bedbdddc34391c2fc0f58336998c24211af7491a910bc724949290",
   "endpoints": [
     {
       "id": "approval.queue.read",
@@ -7,7 +7,8 @@
       "path": "/api/approvals",
       "permission": "",
       "risk": "READ",
-      "title": "View approval queue"
+      "title": "View approval queue",
+      "plane": "engagement"
     },
     {
       "id": "approval.read",
@@ -15,7 +16,8 @@
       "path": "/api/approvals/{id}",
       "permission": "",
       "risk": "READ",
-      "title": "View one approval request"
+      "title": "View one approval request",
+      "plane": "engagement"
     },
     {
       "id": "approval.resolve.approve",
@@ -23,7 +25,8 @@
       "path": "/api/approvals/{id}/approve",
       "permission": "",
       "risk": "FOUR_EYES",
-      "title": "Approve request (four-eyes)"
+      "title": "Approve request (four-eyes)",
+      "plane": "engagement"
     },
     {
       "id": "approval.resolve.reject",
@@ -31,7 +34,8 @@
       "path": "/api/approvals/{id}/reject",
       "permission": "",
       "risk": "FOUR_EYES",
-      "title": "Reject request (four-eyes)"
+      "title": "Reject request (four-eyes)",
+      "plane": "engagement"
     },
     {
       "id": "approval.queue.read",
@@ -39,7 +43,8 @@
       "path": "/api/backoffice/approvals",
       "permission": "",
       "risk": "READ",
-      "title": "View approval queue"
+      "title": "View approval queue",
+      "plane": "vault"
     },
     {
       "id": "approval.read",
@@ -47,7 +52,8 @@
       "path": "/api/backoffice/approvals/{id}",
       "permission": "",
       "risk": "READ",
-      "title": "View one approval request"
+      "title": "View one approval request",
+      "plane": "vault"
     },
     {
       "id": "approval.resolve.approve",
@@ -55,7 +61,8 @@
       "path": "/api/backoffice/approvals/{id}/approve",
       "permission": "",
       "risk": "FOUR_EYES",
-      "title": "Approve request (four-eyes)"
+      "title": "Approve request (four-eyes)",
+      "plane": "vault"
     },
     {
       "id": "approval.resolve.reject",
@@ -63,7 +70,8 @@
       "path": "/api/backoffice/approvals/{id}/reject",
       "permission": "",
       "risk": "FOUR_EYES",
-      "title": "Reject request (four-eyes)"
+      "title": "Reject request (four-eyes)",
+      "plane": "vault"
     },
     {
       "id": "audit.list",
@@ -71,7 +79,8 @@
       "path": "/api/backoffice/tenants/{tenantId}/audit",
       "permission": "audit.view",
       "risk": "READ",
-      "title": "View audit trail"
+      "title": "View audit trail",
+      "plane": "vault"
     },
     {
       "id": "rbac.menu.me",
@@ -79,7 +88,8 @@
       "path": "/api/me/menu-access",
       "permission": "",
       "risk": "READ",
-      "title": "My menu access on a portal"
+      "title": "My menu access on a portal",
+      "plane": "engagement"
     },
     {
       "id": "rbac.permission.me",
@@ -87,7 +97,8 @@
       "path": "/api/me/permissions",
       "permission": "",
       "risk": "READ",
-      "title": "My effective permissions"
+      "title": "My effective permissions",
+      "plane": "engagement"
     },
     {
       "id": "notification.list",
@@ -95,7 +106,8 @@
       "path": "/api/notifications",
       "permission": "notification.view",
       "risk": "READ",
-      "title": "Read the notification inbox"
+      "title": "Read the notification inbox",
+      "plane": "engagement"
     },
     {
       "id": "notification.dismiss",
@@ -103,7 +115,8 @@
       "path": "/api/notifications/{id}/dismiss",
       "permission": "notification.view",
       "risk": "WRITE",
-      "title": "Dismiss an informational notification"
+      "title": "Dismiss an informational notification",
+      "plane": "engagement"
     },
     {
       "id": "notification.read",
@@ -111,7 +124,8 @@
       "path": "/api/notifications/{id}/read",
       "permission": "notification.view",
       "risk": "WRITE",
-      "title": "Mark one notification read"
+      "title": "Mark one notification read",
+      "plane": "engagement"
     },
     {
       "id": "notification.snooze",
@@ -119,7 +133,8 @@
       "path": "/api/notifications/{id}/snooze",
       "permission": "notification.view",
       "risk": "WRITE",
-      "title": "Snooze one of your notifications"
+      "title": "Snooze one of your notifications",
+      "plane": "engagement"
     },
     {
       "id": "notification.wake",
@@ -127,7 +142,8 @@
       "path": "/api/notifications/{id}/wake",
       "permission": "notification.view",
       "risk": "WRITE",
-      "title": "Bring a snoozed notification back now"
+      "title": "Bring a snoozed notification back now",
+      "plane": "engagement"
     },
     {
       "id": "notification.channels.read",
@@ -135,7 +151,8 @@
       "path": "/api/notifications/channels",
       "permission": "notification.view",
       "risk": "READ",
-      "title": "Read your email/SMS notification channels"
+      "title": "Read your email/SMS notification channels",
+      "plane": "engagement"
     },
     {
       "id": "notification.channels.update",
@@ -143,7 +160,8 @@
       "path": "/api/notifications/channels",
       "permission": "notification.view",
       "risk": "WRITE",
-      "title": "Opt in/out of email/SMS notification channels"
+      "title": "Opt in/out of email/SMS notification channels",
+      "plane": "engagement"
     },
     {
       "id": "notification.push.config",
@@ -151,7 +169,8 @@
       "path": "/api/notifications/push/config",
       "permission": "notification.view",
       "risk": "READ",
-      "title": "Read the push channel configuration"
+      "title": "Read the push channel configuration",
+      "plane": "engagement"
     },
     {
       "id": "notification.push.subscribe",
@@ -159,7 +178,8 @@
       "path": "/api/notifications/push/subscriptions",
       "permission": "notification.view",
       "risk": "WRITE",
-      "title": "Register a push device for your identity"
+      "title": "Register a push device for your identity",
+      "plane": "engagement"
     },
     {
       "id": "notification.push.unsubscribe",
@@ -167,7 +187,8 @@
       "path": "/api/notifications/push/subscriptions/{endpoint}",
       "permission": "notification.view",
       "risk": "WRITE",
-      "title": "Retire a push device for your identity"
+      "title": "Retire a push device for your identity",
+      "plane": "engagement"
     },
     {
       "id": "notification.read-all",
@@ -175,7 +196,8 @@
       "path": "/api/notifications/read-all",
       "permission": "notification.view",
       "risk": "WRITE",
-      "title": "Mark all notifications read"
+      "title": "Mark all notifications read",
+      "plane": "engagement"
     },
     {
       "id": "notification.unread-count",
@@ -183,7 +205,8 @@
       "path": "/api/notifications/unread-count",
       "permission": "notification.view",
       "risk": "READ",
-      "title": "Read the pending notification count"
+      "title": "Read the pending notification count",
+      "plane": "engagement"
     },
     {
       "id": "rbac.permission.catalog",
@@ -191,7 +214,8 @@
       "path": "/api/permissions",
       "permission": "",
       "risk": "READ",
-      "title": "List permission definitions"
+      "title": "List permission definitions",
+      "plane": "engagement"
     },
     {
       "id": "plugin.resume",
@@ -199,7 +223,8 @@
       "path": "/api/platform/plugins/{code}/resume",
       "permission": "plugin.register",
       "risk": "FOUR_EYES",
-      "title": "Put a suspended plugin back in service (four-eyes)"
+      "title": "Put a suspended plugin back in service (four-eyes)",
+      "plane": "engagement"
     },
     {
       "id": "plugin.suspend",
@@ -207,7 +232,8 @@
       "path": "/api/platform/plugins/{code}/suspend",
       "permission": "plugin.register",
       "risk": "FOUR_EYES",
-      "title": "Take a plugin out of service (four-eyes)"
+      "title": "Take a plugin out of service (four-eyes)",
+      "plane": "engagement"
     },
     {
       "id": "plugin.installation.effective",
@@ -215,7 +241,8 @@
       "path": "/api/plugins/{pluginCode}/installations/effective",
       "permission": "plugin.manage",
       "risk": "READ",
-      "title": "Resolve effective plugin installation for a tenant"
+      "title": "Resolve effective plugin installation for a tenant",
+      "plane": "engagement"
     },
     {
       "id": "plugin.installation.manage",
@@ -223,7 +250,8 @@
       "path": "/api/plugins/installations/{installationId}/status",
       "permission": "plugin.manage",
       "risk": "FOUR_EYES",
-      "title": "Suspend/deactivate a plugin installation (four-eyes)"
+      "title": "Suspend/deactivate a plugin installation (four-eyes)",
+      "plane": "engagement"
     },
     {
       "id": "inventory.digital.product.list",
@@ -231,7 +259,8 @@
       "path": "/api/plugins/inventory/digital-products",
       "permission": "digital.view",
       "risk": "READ",
-      "title": "inventory plugin: inventory.digital.product.list"
+      "title": "inventory plugin: inventory.digital.product.list",
+      "plane": "engagement"
     },
     {
       "id": "inventory.digital.product.create",
@@ -239,7 +268,8 @@
       "path": "/api/plugins/inventory/digital-products",
       "permission": "digital.product.manage",
       "risk": "WRITE",
-      "title": "inventory plugin: inventory.digital.product.create"
+      "title": "inventory plugin: inventory.digital.product.create",
+      "plane": "engagement"
     },
     {
       "id": "inventory.float.deposit.list",
@@ -247,7 +277,8 @@
       "path": "/api/plugins/inventory/float-deposits",
       "permission": "digital.view",
       "risk": "READ",
-      "title": "inventory plugin: inventory.float.deposit.list"
+      "title": "inventory plugin: inventory.float.deposit.list",
+      "plane": "engagement"
     },
     {
       "id": "inventory.float.deposit.create",
@@ -255,7 +286,8 @@
       "path": "/api/plugins/inventory/float-deposits",
       "permission": "digital.float.deposit",
       "risk": "WRITE",
-      "title": "inventory plugin: inventory.float.deposit.create"
+      "title": "inventory plugin: inventory.float.deposit.create",
+      "plane": "engagement"
     },
     {
       "id": "inventory.float.deposit.decide",
@@ -263,7 +295,8 @@
       "path": "/api/plugins/inventory/float-deposits/{depositId}/decision",
       "permission": "digital.float.deposit",
       "risk": "WRITE",
-      "title": "inventory plugin: inventory.float.deposit.decide"
+      "title": "inventory plugin: inventory.float.deposit.decide",
+      "plane": "engagement"
     },
     {
       "id": "inventory.sku.list",
@@ -271,7 +304,8 @@
       "path": "/api/plugins/inventory/skus",
       "permission": "inventory.view",
       "risk": "READ",
-      "title": "inventory plugin: inventory.sku.list"
+      "title": "inventory plugin: inventory.sku.list",
+      "plane": "engagement"
     },
     {
       "id": "inventory.sku.create",
@@ -279,7 +313,8 @@
       "path": "/api/plugins/inventory/skus",
       "permission": "inventory.sku.manage",
       "risk": "WRITE",
-      "title": "inventory plugin: inventory.sku.create"
+      "title": "inventory plugin: inventory.sku.create",
+      "plane": "engagement"
     },
     {
       "id": "inventory.sku.get",
@@ -287,7 +322,8 @@
       "path": "/api/plugins/inventory/skus/{skuId}",
       "permission": "inventory.view",
       "risk": "READ",
-      "title": "inventory plugin: inventory.sku.get"
+      "title": "inventory plugin: inventory.sku.get",
+      "plane": "engagement"
     },
     {
       "id": "inventory.sku.decide",
@@ -295,7 +331,8 @@
       "path": "/api/plugins/inventory/skus/{skuId}/pricing-decision",
       "permission": "inventory.pricing.approve",
       "risk": "WRITE",
-      "title": "inventory plugin: inventory.sku.decide"
+      "title": "inventory plugin: inventory.sku.decide",
+      "plane": "engagement"
     },
     {
       "id": "inventory.stock.batch.list",
@@ -303,7 +340,8 @@
       "path": "/api/plugins/inventory/stock-batches",
       "permission": "inventory.view",
       "risk": "READ",
-      "title": "inventory plugin: inventory.stock.batch.list"
+      "title": "inventory plugin: inventory.stock.batch.list",
+      "plane": "engagement"
     },
     {
       "id": "inventory.stock.batch.create",
@@ -311,7 +349,8 @@
       "path": "/api/plugins/inventory/stock-batches",
       "permission": "inventory.stock.upload",
       "risk": "WRITE",
-      "title": "inventory plugin: inventory.stock.batch.create"
+      "title": "inventory plugin: inventory.stock.batch.create",
+      "plane": "engagement"
     },
     {
       "id": "inventory.stock.batch.get",
@@ -319,7 +358,8 @@
       "path": "/api/plugins/inventory/stock-batches/{batchId}",
       "permission": "inventory.view",
       "risk": "READ",
-      "title": "inventory plugin: inventory.stock.batch.get"
+      "title": "inventory plugin: inventory.stock.batch.get",
+      "plane": "engagement"
     },
     {
       "id": "inventory.stock.batch.decide",
@@ -327,7 +367,8 @@
       "path": "/api/plugins/inventory/stock-batches/{batchId}/decision",
       "permission": "inventory.stock.approve",
       "risk": "WRITE",
-      "title": "inventory plugin: inventory.stock.batch.decide"
+      "title": "inventory plugin: inventory.stock.batch.decide",
+      "plane": "engagement"
     },
     {
       "id": "inventory.voucher.batch.list",
@@ -335,7 +376,8 @@
       "path": "/api/plugins/inventory/voucher-batches",
       "permission": "digital.view",
       "risk": "READ",
-      "title": "inventory plugin: inventory.voucher.batch.list"
+      "title": "inventory plugin: inventory.voucher.batch.list",
+      "plane": "engagement"
     },
     {
       "id": "inventory.voucher.batch.upload",
@@ -343,7 +385,8 @@
       "path": "/api/plugins/inventory/voucher-batches",
       "permission": "digital.voucher.upload",
       "risk": "WRITE",
-      "title": "inventory plugin: inventory.voucher.batch.upload"
+      "title": "inventory plugin: inventory.voucher.batch.upload",
+      "plane": "engagement"
     },
     {
       "id": "inventory.voucher.batch.get",
@@ -351,7 +394,8 @@
       "path": "/api/plugins/inventory/voucher-batches/{batchId}",
       "permission": "digital.view",
       "risk": "READ",
-      "title": "inventory plugin: inventory.voucher.batch.get"
+      "title": "inventory plugin: inventory.voucher.batch.get",
+      "plane": "engagement"
     },
     {
       "id": "inventory.voucher.batch.authorize",
@@ -359,7 +403,8 @@
       "path": "/api/plugins/inventory/voucher-batches/{batchId}/authorization",
       "permission": "digital.voucher.authorize",
       "risk": "WRITE",
-      "title": "inventory plugin: inventory.voucher.batch.authorize"
+      "title": "inventory plugin: inventory.voucher.batch.authorize",
+      "plane": "engagement"
     },
     {
       "id": "inventory.voucher.dispense",
@@ -367,7 +412,8 @@
       "path": "/api/plugins/inventory/vouchers/dispense",
       "permission": "digital.dispense",
       "risk": "WRITE",
-      "title": "inventory plugin: inventory.voucher.dispense"
+      "title": "inventory plugin: inventory.voucher.dispense",
+      "plane": "engagement"
     },
     {
       "id": "kyc.case.list",
@@ -375,7 +421,8 @@
       "path": "/api/plugins/kyc/cases",
       "permission": "kyc.review",
       "risk": "READ",
-      "title": "kyc plugin: kyc.case.list"
+      "title": "kyc plugin: kyc.case.list",
+      "plane": "engagement"
     },
     {
       "id": "kyc.case.create",
@@ -383,7 +430,8 @@
       "path": "/api/plugins/kyc/cases",
       "permission": "org.onboard_child",
       "risk": "WRITE",
-      "title": "kyc plugin: kyc.case.create"
+      "title": "kyc plugin: kyc.case.create",
+      "plane": "engagement"
     },
     {
       "id": "kyc.case.get",
@@ -391,7 +439,8 @@
       "path": "/api/plugins/kyc/cases/{caseId}",
       "permission": "kyc.review",
       "risk": "READ",
-      "title": "kyc plugin: kyc.case.get"
+      "title": "kyc plugin: kyc.case.get",
+      "plane": "engagement"
     },
     {
       "id": "kyc.case.update",
@@ -399,7 +448,8 @@
       "path": "/api/plugins/kyc/cases/{caseId}",
       "permission": "org.onboard_child",
       "risk": "WRITE",
-      "title": "kyc plugin: kyc.case.update"
+      "title": "kyc plugin: kyc.case.update",
+      "plane": "engagement"
     },
     {
       "id": "kyc.case.activation",
@@ -407,7 +457,8 @@
       "path": "/api/plugins/kyc/cases/{caseId}/activation",
       "permission": "org.onboard_child",
       "risk": "WRITE",
-      "title": "kyc plugin: kyc.case.activation"
+      "title": "kyc plugin: kyc.case.activation",
+      "plane": "engagement"
     },
     {
       "id": "kyc.case.decide",
@@ -415,7 +466,8 @@
       "path": "/api/plugins/kyc/cases/{caseId}/decisions",
       "permission": "kyc.approve",
       "risk": "WRITE",
-      "title": "kyc plugin: kyc.case.decide"
+      "title": "kyc plugin: kyc.case.decide",
+      "plane": "engagement"
     },
     {
       "id": "kyc.case.history",
@@ -423,7 +475,8 @@
       "path": "/api/plugins/kyc/cases/{caseId}/history",
       "permission": "kyc.review",
       "risk": "READ",
-      "title": "kyc plugin: kyc.case.history"
+      "title": "kyc plugin: kyc.case.history",
+      "plane": "engagement"
     },
     {
       "id": "kyc.case.submit",
@@ -431,7 +484,8 @@
       "path": "/api/plugins/kyc/cases/{caseId}/submit",
       "permission": "org.onboard_child",
       "risk": "WRITE",
-      "title": "kyc plugin: kyc.case.submit"
+      "title": "kyc plugin: kyc.case.submit",
+      "plane": "engagement"
     },
     {
       "id": "kyc.customer.create",
@@ -439,7 +493,8 @@
       "path": "/api/plugins/kyc/customers",
       "permission": "org.onboard_child",
       "risk": "WRITE",
-      "title": "kyc plugin: kyc.customer.create"
+      "title": "kyc plugin: kyc.customer.create",
+      "plane": "engagement"
     },
     {
       "id": "kyc.master.list",
@@ -447,7 +502,8 @@
       "path": "/api/plugins/kyc/master-values",
       "permission": "kyc.review",
       "risk": "READ",
-      "title": "kyc plugin: kyc.master.list"
+      "title": "kyc plugin: kyc.master.list",
+      "plane": "engagement"
     },
     {
       "id": "kyc.org.list",
@@ -455,7 +511,8 @@
       "path": "/api/plugins/kyc/organizations",
       "permission": "kyc.review",
       "risk": "READ",
-      "title": "kyc plugin: kyc.org.list"
+      "title": "kyc plugin: kyc.org.list",
+      "plane": "engagement"
     },
     {
       "id": "kyc.org.get",
@@ -463,7 +520,8 @@
       "path": "/api/plugins/kyc/organizations/{tenantId}",
       "permission": "kyc.review",
       "risk": "READ",
-      "title": "kyc plugin: kyc.org.get"
+      "title": "kyc plugin: kyc.org.get",
+      "plane": "engagement"
     },
     {
       "id": "recon.page",
@@ -471,7 +529,8 @@
       "path": "/api/recon/pages",
       "permission": "",
       "risk": "WRITE",
-      "title": "Page on recon invariant violation"
+      "title": "Page on recon invariant violation",
+      "plane": "engagement"
     },
     {
       "id": "tenant.create.psp",
@@ -479,7 +538,8 @@
       "path": "/api/tenants",
       "permission": "org.create",
       "risk": "WRITE",
-      "title": "Create PSP organization"
+      "title": "Create PSP organization",
+      "plane": "engagement"
     },
     {
       "id": "tenant.subtree.read",
@@ -487,7 +547,8 @@
       "path": "/api/tenants/{id}/subtree",
       "permission": "kyc.review",
       "risk": "READ",
-      "title": "List tenant subtree (organizations API)"
+      "title": "List tenant subtree (organizations API)",
+      "plane": "engagement"
     },
     {
       "id": "tenant.detail.read",
@@ -495,7 +556,8 @@
       "path": "/api/tenants/{tenantId}",
       "permission": "",
       "risk": "READ",
-      "title": "View tenant detail"
+      "title": "View tenant detail",
+      "plane": "engagement"
     },
     {
       "id": "audit.list",
@@ -503,7 +565,8 @@
       "path": "/api/tenants/{tenantId}/audit",
       "permission": "audit.view",
       "risk": "READ",
-      "title": "View audit trail"
+      "title": "View audit trail",
+      "plane": "engagement"
     },
     {
       "id": "bank.account.list",
@@ -511,7 +574,8 @@
       "path": "/api/tenants/{tenantId}/bank-accounts",
       "permission": "bank.account.view",
       "risk": "READ",
-      "title": "List an organization's settlement bank accounts"
+      "title": "List an organization's settlement bank accounts",
+      "plane": "vault"
     },
     {
       "id": "bank.account.create",
@@ -519,7 +583,8 @@
       "path": "/api/tenants/{tenantId}/bank-accounts",
       "permission": "bank.account.create",
       "risk": "FOUR_EYES",
-      "title": "Request a settlement bank account"
+      "title": "Request a settlement bank account",
+      "plane": "vault"
     },
     {
       "id": "ledger.book.list",
@@ -527,7 +592,8 @@
       "path": "/api/tenants/{tenantId}/books",
       "permission": "gl.account.view",
       "risk": "READ",
-      "title": "List books"
+      "title": "List books",
+      "plane": "vault"
     },
     {
       "id": "ledger.gl_account.list",
@@ -535,7 +601,8 @@
       "path": "/api/tenants/{tenantId}/books/{bookId}/gl-accounts",
       "permission": "gl.account.view",
       "risk": "READ",
-      "title": "List GL accounts"
+      "title": "List GL accounts",
+      "plane": "vault"
     },
     {
       "id": "ledger.gl_account.get",
@@ -543,7 +610,8 @@
       "path": "/api/tenants/{tenantId}/books/{bookId}/gl-accounts/{glAccountId}",
       "permission": "gl.account.view",
       "risk": "READ",
-      "title": "GL account detail"
+      "title": "GL account detail",
+      "plane": "vault"
     },
     {
       "id": "ledger.gl_account.balance",
@@ -551,7 +619,8 @@
       "path": "/api/tenants/{tenantId}/books/{bookId}/gl-accounts/{glAccountId}/balance",
       "permission": "gl.account.view",
       "risk": "READ",
-      "title": "Live GL balance from TigerBeetle"
+      "title": "Live GL balance from TigerBeetle",
+      "plane": "vault"
     },
     {
       "id": "ledger.coa.ensure",
@@ -559,7 +628,8 @@
       "path": "/api/tenants/{tenantId}/books/{bookId}/gl-accounts/ensure",
       "permission": "gl.account.create",
       "risk": "WRITE",
-      "title": "Ensure additively-provisioned GL accounts"
+      "title": "Ensure additively-provisioned GL accounts",
+      "plane": "vault"
     },
     {
       "id": "ledger.period.list",
@@ -567,7 +637,8 @@
       "path": "/api/tenants/{tenantId}/books/{bookId}/periods",
       "permission": "gl.account.view",
       "risk": "READ",
-      "title": "List accounting periods"
+      "title": "List accounting periods",
+      "plane": "vault"
     },
     {
       "id": "ledger.coa.provision",
@@ -575,7 +646,8 @@
       "path": "/api/tenants/{tenantId}/books/{bookId}/provision-default-coa",
       "permission": "gl.account.create",
       "risk": "WRITE",
-      "title": "Provision default chart of accounts"
+      "title": "Provision default chart of accounts",
+      "plane": "vault"
     },
     {
       "id": "org.branch.list",
@@ -583,7 +655,8 @@
       "path": "/api/tenants/{tenantId}/branches",
       "permission": "",
       "risk": "READ",
-      "title": "List an organization's branches"
+      "title": "List an organization's branches",
+      "plane": "engagement"
     },
     {
       "id": "org.branch.create",
@@ -591,7 +664,8 @@
       "path": "/api/tenants/{tenantId}/branches",
       "permission": "role.manage",
       "risk": "FOUR_EYES",
-      "title": "Request a new branch (four-eyes)"
+      "title": "Request a new branch (four-eyes)",
+      "plane": "engagement"
     },
     {
       "id": "org.branch.delete",
@@ -599,7 +673,8 @@
       "path": "/api/tenants/{tenantId}/branches/{branchId}",
       "permission": "role.manage",
       "risk": "FOUR_EYES",
-      "title": "Request a branch deletion (four-eyes)"
+      "title": "Request a branch deletion (four-eyes)",
+      "plane": "engagement"
     },
     {
       "id": "org.branch.get",
@@ -607,7 +682,8 @@
       "path": "/api/tenants/{tenantId}/branches/{branchId}",
       "permission": "role.view",
       "risk": "READ",
-      "title": "Read one branch"
+      "title": "Read one branch",
+      "plane": "engagement"
     },
     {
       "id": "org.branch.update",
@@ -615,7 +691,8 @@
       "path": "/api/tenants/{tenantId}/branches/{branchId}",
       "permission": "role.manage",
       "risk": "FOUR_EYES",
-      "title": "Request a branch rename (four-eyes)"
+      "title": "Request a branch rename (four-eyes)",
+      "plane": "engagement"
     },
     {
       "id": "tenant.children.read",
@@ -623,7 +700,8 @@
       "path": "/api/tenants/{tenantId}/children",
       "permission": "",
       "risk": "READ",
-      "title": "List tenant children"
+      "title": "List tenant children",
+      "plane": "engagement"
     },
     {
       "id": "tenant.children.page",
@@ -631,7 +709,8 @@
       "path": "/api/tenants/{tenantId}/children/page",
       "permission": "",
       "risk": "READ",
-      "title": "Page tenant children"
+      "title": "Page tenant children",
+      "plane": "engagement"
     },
     {
       "id": "customer.create",
@@ -639,7 +718,8 @@
       "path": "/api/tenants/{tenantId}/customers",
       "permission": "org.onboard_child",
       "risk": "WRITE",
-      "title": "Onboard a customer (KYC saga, delegated) — activation goes to the primary contact"
+      "title": "Onboard a customer (KYC saga, delegated) — activation goes to the primary contact",
+      "plane": "engagement"
     },
     {
       "id": "customer.get",
@@ -647,7 +727,8 @@
       "path": "/api/tenants/{tenantId}/customers/{personId}",
       "permission": "kyc.review",
       "risk": "READ",
-      "title": "One onboarded customer: status and whether the contact is verified"
+      "title": "One onboarded customer: status and whether the contact is verified",
+      "plane": "engagement"
     },
     {
       "id": "customer.verification.record",
@@ -655,7 +736,8 @@
       "path": "/api/tenants/{tenantId}/customers/{personId}/verification",
       "permission": "plugin.manage",
       "risk": "WRITE",
-      "title": "Record a customer KYC verdict (machine-only); VERIFIED activates a contact-verified customer"
+      "title": "Record a customer KYC verdict (machine-only); VERIFIED activates a contact-verified customer",
+      "plane": "engagement"
     },
     {
       "id": "org.department.list",
@@ -663,7 +745,8 @@
       "path": "/api/tenants/{tenantId}/departments",
       "permission": "",
       "risk": "READ",
-      "title": "List an organization's departments"
+      "title": "List an organization's departments",
+      "plane": "engagement"
     },
     {
       "id": "billing.invoices.list",
@@ -671,7 +754,8 @@
       "path": "/api/tenants/{tenantId}/invoices",
       "permission": "invoice.view",
       "risk": "READ",
-      "title": "List an organization's sales or purchase invoices"
+      "title": "List an organization's sales or purchase invoices",
+      "plane": "vault"
     },
     {
       "id": "billing.invoices.create",
@@ -679,7 +763,8 @@
       "path": "/api/tenants/{tenantId}/invoices",
       "permission": "invoice.create",
       "risk": "WRITE",
-      "title": "Draft an invoice"
+      "title": "Draft an invoice",
+      "plane": "vault"
     },
     {
       "id": "billing.invoices.get",
@@ -687,7 +772,8 @@
       "path": "/api/tenants/{tenantId}/invoices/{invoiceId}",
       "permission": "invoice.view",
       "risk": "READ",
-      "title": "View an invoice"
+      "title": "View an invoice",
+      "plane": "vault"
     },
     {
       "id": "billing.invoices.issue",
@@ -695,7 +781,8 @@
       "path": "/api/tenants/{tenantId}/invoices/{invoiceId}/issue",
       "permission": "invoice.create",
       "risk": "WRITE",
-      "title": "Issue a draft invoice to the buyer"
+      "title": "Issue a draft invoice to the buyer",
+      "plane": "vault"
     },
     {
       "id": "billing.invoices.options",
@@ -703,7 +790,8 @@
       "path": "/api/tenants/{tenantId}/invoices/{invoiceId}/payment-options",
       "permission": "invoice.pay",
       "risk": "READ",
-      "title": "Ways the buyer can pay an invoice"
+      "title": "Ways the buyer can pay an invoice",
+      "plane": "vault"
     },
     {
       "id": "billing.invoices.pay",
@@ -711,7 +799,8 @@
       "path": "/api/tenants/{tenantId}/invoices/{invoiceId}/payments",
       "permission": "invoice.pay",
       "risk": "WRITE",
-      "title": "Pay a received invoice (wallet or bank transfer)"
+      "title": "Pay a received invoice (wallet or bank transfer)",
+      "plane": "vault"
     },
     {
       "id": "billing.invoices.confirm",
@@ -719,7 +808,8 @@
       "path": "/api/tenants/{tenantId}/invoices/{invoiceId}/payments/{paymentId}/confirm",
       "permission": "invoice.collect",
       "risk": "WRITE",
-      "title": "Confirm a bank transfer for an invoice arrived"
+      "title": "Confirm a bank transfer for an invoice arrived",
+      "plane": "vault"
     },
     {
       "id": "billing.invoices.void",
@@ -727,7 +817,8 @@
       "path": "/api/tenants/{tenantId}/invoices/{invoiceId}/void",
       "permission": "invoice.void",
       "risk": "FOUR_EYES",
-      "title": "Void an invoice (issued invoices need a second person)"
+      "title": "Void an invoice (issued invoices need a second person)",
+      "plane": "vault"
     },
     {
       "id": "billing.invoices.counterparties",
@@ -735,7 +826,8 @@
       "path": "/api/tenants/{tenantId}/invoices/counterparties",
       "permission": "invoice.create",
       "risk": "READ",
-      "title": "Organizations this one may invoice"
+      "title": "Organizations this one may invoice",
+      "plane": "vault"
     },
     {
       "id": "billing.invoices.summary",
@@ -743,7 +835,8 @@
       "path": "/api/tenants/{tenantId}/invoices/summary",
       "permission": "invoice.view",
       "risk": "READ",
-      "title": "Totals of an organization's open invoices"
+      "title": "Totals of an organization's open invoices",
+      "plane": "vault"
     },
     {
       "id": "journal.entry.search",
@@ -751,7 +844,8 @@
       "path": "/api/tenants/{tenantId}/journal-entries",
       "permission": "je.view",
       "risk": "READ",
-      "title": "Search journal entries"
+      "title": "Search journal entries",
+      "plane": "vault"
     },
     {
       "id": "journal.entry.create",
@@ -759,7 +853,8 @@
       "path": "/api/tenants/{tenantId}/journal-entries",
       "permission": "je.create",
       "risk": "WRITE",
-      "title": "Create journal entry draft"
+      "title": "Create journal entry draft",
+      "plane": "vault"
     },
     {
       "id": "journal.entry.get",
@@ -767,7 +862,8 @@
       "path": "/api/tenants/{tenantId}/journal-entries/{entryId}",
       "permission": "je.view",
       "risk": "READ",
-      "title": "Journal entry detail"
+      "title": "Journal entry detail",
+      "plane": "vault"
     },
     {
       "id": "journal.entry.approve",
@@ -775,7 +871,8 @@
       "path": "/api/tenants/{tenantId}/journal-entries/{entryId}/approve",
       "permission": "je.approve",
       "risk": "FOUR_EYES",
-      "title": "Approve and post JE"
+      "title": "Approve and post JE",
+      "plane": "vault"
     },
     {
       "id": "journal.entry.check_status",
@@ -783,7 +880,8 @@
       "path": "/api/tenants/{tenantId}/journal-entries/{entryId}/check-status",
       "permission": "je.approve",
       "risk": "FOUR_EYES",
-      "title": "Resolve uncertain commit"
+      "title": "Resolve uncertain commit",
+      "plane": "vault"
     },
     {
       "id": "journal.entry.submit",
@@ -791,7 +889,8 @@
       "path": "/api/tenants/{tenantId}/journal-entries/{entryId}/submit-for-approval",
       "permission": "je.create",
       "risk": "WRITE",
-      "title": "Submit JE for approval"
+      "title": "Submit JE for approval",
+      "plane": "vault"
     },
     {
       "id": "journal.entry.uncertain",
@@ -799,7 +898,8 @@
       "path": "/api/tenants/{tenantId}/journal-entries/uncertain",
       "permission": "je.view",
       "risk": "READ",
-      "title": "Uncertain postings queue"
+      "title": "Uncertain postings queue",
+      "plane": "vault"
     },
     {
       "id": "journal.entry.post_intent",
@@ -807,7 +907,8 @@
       "path": "/api/tenants/{tenantId}/journal/intents",
       "permission": "je.post.immediate",
       "risk": "WRITE",
-      "title": "Post journal intent immediately"
+      "title": "Post journal intent immediately",
+      "plane": "vault"
     },
     {
       "id": "person.activation.resend",
@@ -815,7 +916,8 @@
       "path": "/api/tenants/{tenantId}/persons/{personId}/activation",
       "permission": "org.onboard_child",
       "risk": "WRITE",
-      "title": "Re-send a person's activation (link or code) to their primary contact"
+      "title": "Re-send a person's activation (link or code) to their primary contact",
+      "plane": "engagement"
     },
     {
       "id": "plugin.installation.list",
@@ -823,7 +925,8 @@
       "path": "/api/tenants/{tenantId}/plugins",
       "permission": "plugin.manage",
       "risk": "READ",
-      "title": "List an organization's plugin installations"
+      "title": "List an organization's plugin installations",
+      "plane": "engagement"
     },
     {
       "id": "plugin.install",
@@ -831,7 +934,8 @@
       "path": "/api/tenants/{tenantId}/plugins",
       "permission": "plugin.install",
       "risk": "FOUR_EYES",
-      "title": "Install a plugin on a tenant (four-eyes)"
+      "title": "Install a plugin on a tenant (four-eyes)",
+      "plane": "engagement"
     },
     {
       "id": "role.list",
@@ -839,7 +943,8 @@
       "path": "/api/tenants/{tenantId}/roles",
       "permission": "role.view",
       "risk": "READ",
-      "title": "List an organization's roles"
+      "title": "List an organization's roles",
+      "plane": "engagement"
     },
     {
       "id": "role.create",
@@ -847,7 +952,8 @@
       "path": "/api/tenants/{tenantId}/roles",
       "permission": "role.manage",
       "risk": "FOUR_EYES",
-      "title": "Request a new role (four-eyes)"
+      "title": "Request a new role (four-eyes)",
+      "plane": "engagement"
     },
     {
       "id": "role.delete",
@@ -855,7 +961,8 @@
       "path": "/api/tenants/{tenantId}/roles/{roleId}",
       "permission": "role.manage",
       "risk": "FOUR_EYES",
-      "title": "Request a role deletion (four-eyes)"
+      "title": "Request a role deletion (four-eyes)",
+      "plane": "engagement"
     },
     {
       "id": "role.get",
@@ -863,7 +970,8 @@
       "path": "/api/tenants/{tenantId}/roles/{roleId}",
       "permission": "role.view",
       "risk": "READ",
-      "title": "Read one role"
+      "title": "Read one role",
+      "plane": "engagement"
     },
     {
       "id": "role.update",
@@ -871,7 +979,8 @@
       "path": "/api/tenants/{tenantId}/roles/{roleId}",
       "permission": "role.manage",
       "risk": "FOUR_EYES",
-      "title": "Request a role permission change (four-eyes)"
+      "title": "Request a role permission change (four-eyes)",
+      "plane": "engagement"
     },
     {
       "id": "sku.order.history",
@@ -879,7 +988,8 @@
       "path": "/api/tenants/{tenantId}/sku-orders",
       "permission": "",
       "risk": "READ",
-      "title": "List SKU orders"
+      "title": "List SKU orders",
+      "plane": "vault"
     },
     {
       "id": "sku.order.charge",
@@ -887,7 +997,8 @@
       "path": "/api/tenants/{tenantId}/sku-orders",
       "permission": "",
       "risk": "WRITE",
-      "title": "Create a SKU order and charge the wallet (linked hold)"
+      "title": "Create a SKU order and charge the wallet (linked hold)",
+      "plane": "vault"
     },
     {
       "id": "sku.order.view",
@@ -895,7 +1006,8 @@
       "path": "/api/tenants/{tenantId}/sku-orders/{orderId}",
       "permission": "",
       "risk": "READ",
-      "title": "View a SKU order"
+      "title": "View a SKU order",
+      "plane": "vault"
     },
     {
       "id": "sku.order.cancel",
@@ -903,7 +1015,8 @@
       "path": "/api/tenants/{tenantId}/sku-orders/{orderId}/cancel",
       "permission": "",
       "risk": "WRITE",
-      "title": "Cancel a SKU order (release the charge hold)"
+      "title": "Cancel a SKU order (release the charge hold)",
+      "plane": "vault"
     },
     {
       "id": "sku.order.confirm",
@@ -911,7 +1024,8 @@
       "path": "/api/tenants/{tenantId}/sku-orders/{orderId}/confirm",
       "permission": "",
       "risk": "WRITE",
-      "title": "Confirm a SKU order (commits the charge)"
+      "title": "Confirm a SKU order (commits the charge)",
+      "plane": "vault"
     },
     {
       "id": "sku.order.mirror",
@@ -919,7 +1033,8 @@
       "path": "/api/tenants/{tenantId}/sku-orders/{orderId}/mirror-journal",
       "permission": "",
       "risk": "WRITE",
-      "title": "Post the mirror JE (price fingerprint audit)"
+      "title": "Post the mirror JE (price fingerprint audit)",
+      "plane": "vault"
     },
     {
       "id": "sku.order.sync",
@@ -927,7 +1042,8 @@
       "path": "/api/tenants/{tenantId}/sku-orders/{orderId}/sync",
       "permission": "",
       "risk": "WRITE",
-      "title": "Sync order state from EMI money truth"
+      "title": "Sync order state from EMI money truth",
+      "plane": "vault"
     },
     {
       "id": "user.role.options",
@@ -935,7 +1051,8 @@
       "path": "/api/tenants/{tenantId}/user-roles",
       "permission": "user.manage",
       "risk": "READ",
-      "title": "Roles assignable to organization users"
+      "title": "Roles assignable to organization users",
+      "plane": "engagement"
     },
     {
       "id": "user.list",
@@ -943,7 +1060,8 @@
       "path": "/api/tenants/{tenantId}/users",
       "permission": "user.manage",
       "risk": "READ",
-      "title": "List organization users"
+      "title": "List organization users",
+      "plane": "engagement"
     },
     {
       "id": "user.create",
@@ -951,7 +1069,8 @@
       "path": "/api/tenants/{tenantId}/users",
       "permission": "user.manage",
       "risk": "WRITE",
-      "title": "Add organization user"
+      "title": "Add organization user",
+      "plane": "engagement"
     },
     {
       "id": "user.remove",
@@ -959,7 +1078,8 @@
       "path": "/api/tenants/{tenantId}/users/{personId}",
       "permission": "user.manage",
       "risk": "WRITE",
-      "title": "Remove organization user"
+      "title": "Remove organization user",
+      "plane": "engagement"
     },
     {
       "id": "user.get",
@@ -967,7 +1087,8 @@
       "path": "/api/tenants/{tenantId}/users/{personId}",
       "permission": "user.manage",
       "risk": "READ",
-      "title": "View organization user"
+      "title": "View organization user",
+      "plane": "engagement"
     },
     {
       "id": "user.update",
@@ -975,7 +1096,8 @@
       "path": "/api/tenants/{tenantId}/users/{personId}",
       "permission": "user.manage",
       "risk": "WRITE",
-      "title": "Modify organization user"
+      "title": "Modify organization user",
+      "plane": "engagement"
     },
     {
       "id": "user.activate",
@@ -983,7 +1105,8 @@
       "path": "/api/tenants/{tenantId}/users/{personId}/activate",
       "permission": "user.manage",
       "risk": "WRITE",
-      "title": "Activate organization user"
+      "title": "Activate organization user",
+      "plane": "engagement"
     },
     {
       "id": "user.activation.resend",
@@ -991,7 +1114,8 @@
       "path": "/api/tenants/{tenantId}/users/{personId}/activation",
       "permission": "user.manage",
       "risk": "WRITE",
-      "title": "Re-send a user's activation to their primary contact"
+      "title": "Re-send a user's activation to their primary contact",
+      "plane": "engagement"
     },
     {
       "id": "user.deactivate",
@@ -999,7 +1123,8 @@
       "path": "/api/tenants/{tenantId}/users/{personId}/deactivate",
       "permission": "user.manage",
       "risk": "WRITE",
-      "title": "Deactivate organization user"
+      "title": "Deactivate organization user",
+      "plane": "engagement"
     },
     {
       "id": "user.password.reset.request",
@@ -1007,7 +1132,8 @@
       "path": "/api/tenants/{tenantId}/users/{personId}/password-reset-request",
       "permission": "user.manage",
       "risk": "WRITE",
-      "title": "Request admin-initiated password reset (four-eyes)"
+      "title": "Request admin-initiated password reset (four-eyes)",
+      "plane": "engagement"
     }
   ]
 }

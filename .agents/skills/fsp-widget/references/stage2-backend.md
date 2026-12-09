@@ -17,7 +17,7 @@ UI files are not reopened except to wire a changed `path` (which needs re-approv
 cd frontend && bun run widgets:stage <id>       # NEW rows = what to build; REUSE rows need nothing
 ```
 
-For each NEW row you have: method, `/api` path (→ `/v1` in core), the KIND, the permission key
+For each NEW row you have: the plane, method, `/api` path (→ `/v1` in `core` or `core-backoffice`), the KIND, the permission key
 you proposed, and the request/response types in `model.ts`.
 
 ## 2. Copy the closest existing slice, don't invent structure
@@ -26,16 +26,29 @@ you proposed, and the request/response types in `model.ts`.
 bun run widgets:survey <domain>     # nearest controller + handler file:line to model on
 ```
 
+**First decide the module** (`backend/AGENTS.md` §0): money → `backend/core-backoffice`; people/orgs/
+menus/KYC and org-portal **read models of money** → `backend/core`; shared mechanics → `core-kernel`.
+
 Reference slice for a **four-eyes write** (create → pending approval → checker applies):
-`backend/core/src/main/java/com/fsp/core/ledger/` — `BankAccountController` (thin, `@FspOperation`,
+`backend/core-backoffice/src/main/java/com/fsp/core/ledger/` — `BankAccountController` (thin, `@FspOperation`,
 `fsp.actor`), `BankAccountService` (`approvals.open(..., OpType.BANK_ACCOUNT_CREATE, ...)`, audit,
 outbox, `KeyLocks`), `BankAccountApprovalHandlers` (`ApprovalHandler.apply`, `atomicWithResolution`),
 `BankAccounts` (records in a final container), migration `V21__bank_accounts.sql`, test
-`ledger/BankAccountServiceTest`. Paginated reads: `identity/UserAdminController` + `UserDtos.UserPage`.
+`core-backoffice/src/test/.../ledger/BankAccountServiceTest`. Paginated reads: `identity/UserAdminController` + `UserDtos.UserPage`.
 
 ## 3. Build each NEW operation — checklist
 
-**Endpoint (core)**
+**Plane (#21, AGENTS.md §2.9)**
+- [ ] The op lives in exactly one plane, in that plane's module; `verifyPlaneJar` stays green.
+- [ ] No Engagement code reads `back_office` and no Back Office code reads Engagement schemas;
+      cross-plane data arrives as outbox events applied idempotently with versions.
+- [ ] A read model for org portals: fed by Back Office events, filtered by tenant subtree,
+      carries `updatedAt`, masks bank account numbers to the last 4 digits.
+- [ ] An org money action: a command to the Back Office command API, re-authorised by the vault on
+      its own data; new payee or amount over the org threshold requires the passkey signature.
+- [ ] A new table is added to ADR-0001 §5 with its plane in the same change.
+
+**Endpoint (core or core-backoffice)**
 - [ ] Handler in the domain package's `*Controller` (class `@RequestMapping("/v1/…")`), path and
       method exactly as approved (the `/api` path minus the prefix).
 - [ ] `@FspOperation(id = "<area>.<resource>.<verb>", component, permission = "<key>",
@@ -66,7 +79,8 @@ outbox, `KeyLocks`), `BankAccountApprovalHandlers` (`ApprovalHandler.apply`, `at
 - [ ] Money moves only through a balanced journal entry (AGENTS §2.3); TigerBeetle via `TbService`.
 
 **Data + permissions**
-- [ ] New table / column / permission key → a **new** migration
+- [ ] New table / column / permission key → a **new** migration (it names its schema, grants only
+      the plane's own app role, adds no cross-plane foreign key)
       `backend/core/src/main/resources/db/migration/V<next>__<desc>.sql` (next number:
       `ls backend/core/src/main/resources/db/migration | sort -V | tail -1`, +1; applied
       migrations are immutable). New key: `INSERT INTO permissions (key, title, risk, component)`
@@ -86,7 +100,7 @@ outbox, `KeyLocks`), `BankAccountApprovalHandlers` (`ApprovalHandler.apply`, `at
 - [ ] Service unit tests (Mockito, style of `BankAccountServiceTest`): happy path, the four-eyes
       refusal (maker approves own → 403), tenant-subtree refusal, version conflict, validation.
 - [ ] A controller/DTO test pinning the JSON shape the widget consumes when it is not obvious.
-- [ ] `./gradlew :core:test --tests '<FQCN>'` green (scope it; record the command + result).
+- [ ] `./gradlew :core:test --tests '<FQCN>'` (or `:core-backoffice:test`) green (scope it; record the command + result).
 
 ## 4. Close the loop
 
@@ -97,11 +111,11 @@ bun run widgets:plan <id>             # NEW → REUSE once the scan sees the @Fs
 bun run widgets:verify <id>
 ```
 
-Restart core with the change (`make backend-core`), keep the rest of the stack up, then:
+Restart the module you changed (`core` and/or `core-backoffice`), keep the rest of the stack up, then:
 
 ```bash
 bun run widgets:register-bff <id>          # only if the widget version changed
-bun run widgets:e2e <id> --lane all --live # nothing stubbed: browser → BFF → gateway → core
+bun run widgets:e2e <id> --lane all --live # nothing stubbed: browser → BFF → gateway → core / core-backoffice
 bun run widgets:done <id>
 ```
 

@@ -80,11 +80,15 @@
     {
       "at": "2026-12-09T01:09:05.610Z",
       "event": "done"
+    },
+    {
+      "at": "2026-12-09T02:12:09.549Z",
+      "event": "verify-ok"
     }
   ],
   "requirement": "Audit trail shows the Engagement (organization) trail and the Back Office money trail, one server-paged tab each (#21 ADR-0001 §8.2)",
   "verify": {
-    "at": "2026-12-09T01:08:03.863Z",
+    "at": "2026-12-09T02:12:09.549Z",
     "ok": true,
     "uiHash": "f9e958a8d0b39741",
     "steps": [

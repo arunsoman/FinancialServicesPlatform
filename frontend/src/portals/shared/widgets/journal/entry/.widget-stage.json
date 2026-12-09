@@ -1,0 +1,124 @@
+{
+  "id": "journal.entry",
+  "stage": "ui",
+  "ops": [
+    {
+      "name": "journal.entry.list",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/tenants/{tenantId}/journal-entries",
+      "status": "REUSE",
+      "opId": "journal.entry.search",
+      "permission": "je.view",
+      "risk": "READ"
+    },
+    {
+      "name": "journal.entry.get",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/tenants/{tenantId}/journal-entries/{entryId}",
+      "status": "REUSE",
+      "opId": "journal.entry.get",
+      "permission": "je.view",
+      "risk": "READ"
+    },
+    {
+      "name": "journal.entry.accounts",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/tenants/{tenantId}/books/{bookId}/gl-accounts",
+      "status": "REUSE",
+      "opId": "ledger.gl_account.list",
+      "permission": "gl.account.view",
+      "risk": "READ"
+    },
+    {
+      "name": "ledger.books",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/tenants/{tenantId}/books",
+      "status": "REUSE",
+      "opId": "ledger.book.list",
+      "permission": "gl.account.view",
+      "risk": "READ"
+    },
+    {
+      "name": "journal.entry.create",
+      "kind": "command",
+      "method": "POST",
+      "path": "/api/tenants/{tenantId}/journal-entries",
+      "status": "REUSE",
+      "opId": "journal.entry.create",
+      "permission": "je.create",
+      "risk": "WRITE"
+    },
+    {
+      "name": "journal.entry.submit",
+      "kind": "command",
+      "method": "POST",
+      "path": "/api/tenants/{tenantId}/journal-entries/{entryId}/submit-for-approval",
+      "status": "REUSE",
+      "opId": "journal.entry.submit",
+      "permission": "je.create",
+      "risk": "WRITE"
+    },
+    {
+      "name": "journal.entry.approve",
+      "kind": "command",
+      "method": "POST",
+      "path": "/api/tenants/{tenantId}/journal-entries/{entryId}/approve",
+      "status": "REUSE",
+      "opId": "journal.entry.approve",
+      "permission": "je.approve",
+      "risk": "FOUR_EYES"
+    },
+    {
+      "name": "journal.entry.check",
+      "kind": "command",
+      "method": "POST",
+      "path": "/api/tenants/{tenantId}/journal-entries/{entryId}/check-status",
+      "status": "REUSE",
+      "opId": "journal.entry.check_status",
+      "permission": "je.approve",
+      "risk": "FOUR_EYES"
+    }
+  ],
+  "createdAt": "2026-12-09T02:12:19.712Z",
+  "history": [
+    {
+      "at": "2026-12-09T02:12:19.712Z",
+      "event": "planned"
+    },
+    {
+      "at": "2026-12-09T02:12:23.833Z",
+      "event": "verify-failed"
+    }
+  ],
+  "verify": {
+    "at": "2026-12-09T02:12:23.833Z",
+    "ok": false,
+    "uiHash": "3679963944606bf8",
+    "steps": [
+      {
+        "step": "operations + code rules",
+        "ok": false
+      },
+      {
+        "step": "widgets:check",
+        "ok": true
+      },
+      {
+        "step": "tsc --noEmit (widget scope)",
+        "ok": true
+      },
+      {
+        "step": "eslint",
+        "ok": true
+      },
+      {
+        "step": "widgets:skill fresh (warning only in stage 1)",
+        "ok": true
+      }
+    ]
+  }
+}

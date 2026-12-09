@@ -227,6 +227,36 @@ EMI Plugin Intent
 
 ---
 
+## FSP Trust Planes: two IdPs, two BFFs, one-way trust (#21, ADR-0001 §8.5)
+
+FAPI 2.0 applies **per plane**, and the planes do not trust each other equally. Read `AGENTS.md` §1.5 and §2.9 first.
+
+| | **Back Office (vault)** | **Engagement** |
+|---|---|---|
+| People | Back-office staff | Org users, customers |
+| IdP | `idp-workforce`: own issuer, own signing keys, schema `idp_workforce` | `idp-customer`: today's IdP, schema `idp_customer` |
+| Sign-in | Password **plus a mandatory passkey** (WebAuthn, user verification required). It replaces email/SMS OTP. The first passkey is enrolled through the one-time activation link. | Password + OTP as today |
+| BFF / origin | `bff-backoffice`; the admin console on **its own origin** (own cookies, CSP, session store) | `bff-portal`; the four org portal origins |
+| Trusted issuers | **Only** the workforce issuer and audience (after #21's cut) | Customer issuer, and the workforce issuer under its own audience (staff use the admin console's Engagement screens) |
+| Hop secret | `FSP_INTERNAL_CREDENTIAL_BO` | `FSP_INTERNAL_CREDENTIAL_CORE` |
+
+Rules every auth or endpoint change must keep:
+
+1. **A customer-IdP token never authorises anything in the Back Office.** A forged or stolen customer token must fail there, and a stolen IdP database or signing key must not move money. The Back Office checks the token's issuer and audience itself (defence in depth); it does not rely only on the gateway's word.
+2. **Every plane is a full FAPI 2.0 deployment:** PAR, PKCE S256, `iss` check (RFC 9207) against **that plane's** issuer, DPoP-bound tokens, `private_key_jwt`. The BFFs never share keys, cookies or session stores. A client of one plane must reject the other plane's `iss` as a mix-up attack.
+3. **Org money actions are commands with dynamic linking.** Org users never call Back Office routes. The command API re-authorises on the vault's own data. Payments to a new or changed payee always need a **WebAuthn transaction signature** over the exact amount and payee (PSD2 RTS Art. 5). So does any payment above the org's threshold:
+   - the platform default is 10,000.00 in the book currency;
+   - an org may lower it at once;
+   - raising it needs Back Office four-eyes by staff;
+   - below-threshold payments are capped at 3× the threshold per day.
+
+   The passkey public key is stored **only** in the Back Office.
+4. **Org money reads come from Engagement copies** that the vault feeds with events. They are never live reads of the vault.
+5. **Trust flows one way.** The Back Office never trusts an Engagement claim about who someone is or what they may do. A PDP "allow" from core is necessary, not sufficient, for money.
+6. **The plane is baked in:** the `META-INF/fsp-plane` marker plus the manifest `FSP-Plane`. `PlaneGuard` stops start-up on the wrong DB role, a doubled marker, a shared secret, or (once #21 adds them) the wrong issuer or workload certificate.
+
+---
+
 ## Compliance Flow (Full FAPI 2.0 Authorization Code Flow with PAR and DPoP)
 
 ### Overview Diagram
@@ -285,7 +315,7 @@ Client Backend (BFF)
 #### 4. Authorization Response with `iss`
 - After authentication, the authorization server returns a response at `/authorize`
 - The response includes the `iss` parameter per RFC 9207
-- Client MUST check `iss` against the expected authorization server issuer identifier (`https://idp.fsp.local`). Abort flow on mismatch.
+- Client MUST check `iss` against the expected authorization server issuer identifier of **its own plane** (customer: `https://idp.fsp.local`; workforce: the `idp-workforce` issuer). Abort flow on mismatch.
 - Authorization code is issued
 
 #### 5. Token Exchange with DPoP

@@ -76,6 +76,11 @@ Every portal screen is composed of **Widgets** hosted in a responsive grid. The 
 ### 3.1 Portal Generation Architecture
 - **5 Portal Applications:** `admin.html` (PLATFORM), `manufacturer.html` (MANUFACTURER/PSP), `distributor.html` (DISTRIBUTOR), `wholesaler.html` (WHOLESALER), and `merchant.html` (MERCHANT).
 - **Single SPA Codebase:** All portals share `OrgApp.tsx` and are configured via `portal-config.ts` (`tenantSubType`, `basePath`, `--portal-accent`, `storageKey`, `signedDelivery`).
+- **Trust planes (#21, AGENTS.md §2.9):**
+  - `admin.html` is the **staff console**. It runs on its own origin through `bff-backoffice`, and staff sign in at `idp-workforce` with a password plus a passkey. It may show Back Office (vault) data directly.
+  - The four org portals go through `bff-portal` and the customer IdP. They **never** call Back Office routes (`/api/backoffice/**` or the money families). They read money from Engagement read models and send money actions as commands, with a passkey step for new payees or amounts over the org threshold.
+  - Org money screens show "Updated n s ago", a syncing banner when the copy is over 30 s behind, and the vault's own answer straight after an action. An org money screen must never go dark.
+  - `widgets:survey` tags each operation `[vault]` or `[engagement]`.
 - **Dynamic Layouts:** Screens are NOT hardcoded templates. Screens are widget compositions rendered via `WidgetGrid` and `WidgetHost`.
 
 ### 3.2 The Development Pipeline (How a Requirement becomes UI)

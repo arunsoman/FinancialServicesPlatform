@@ -166,7 +166,7 @@ The owner set the build order on 2026-12-09: #21 first, then #17 and #19. #21 §
 | `UiHarnessController` | Engagement | |
 | *new* Back Office command API | Back Office | The only inbound path from Engagement (Phase 5) |
 
-Read paths that portals use today (balances, statements, invoice lists) move to Engagement read models fed by Back Office events (Phase 5).
+Read paths that portals use today (balances, statements, invoice lists) move to Engagement read models fed by Back Office events (Phase 4b; see §8.5).
 
 ## 7. Threat model (STRIDE) for the four #21 scenarios
 
@@ -261,6 +261,46 @@ Steps (one commit each):
   - Live: both planes log `plane_guard_ok`. The Back Office started with `fsp_core_app` exits before Tomcat starts.
   - Gateway → Back Office routing works live.
   - The inbox and the audit trail pass the fsp-widget e2e lanes, including a real BFF session against both planes.
+
+### 8.5 Phases 4 and 5: owner decisions of 2026-12-09
+
+**Problem.** Phase 4's test says a customer-IdP token is rejected by every Back Office endpoint. But the four org portals read their ledger, journal, invoices, payments, bank accounts and periods from the Back Office with customer tokens. A strict cut would black out those screens until Phase 5. The owner rejected that: *orgs must always see their own invoices, payments and ledger.* The security goal is integrity: a hacked public portal, Engagement database or customer IdP must not be able to change money data.
+
+**Options evaluated.**
+
+| Option | Orgs see their money | Hacked portal changes money | Internet traffic runs Back Office code | Stolen customer-IdP keys | Verdict |
+|---|---|---|---|---|---|
+| A. Strict cut in Phase 4 | No, until Phase 5 | No | No | Nothing | Rejected: orgs cannot operate |
+| B. Back Office open read-only to customer tokens | Yes, live | No | **Yes**: every org read executes in the vault, so a read-path bug is a way in | Forged logins read **every** org's money straight from the vault | Rejected |
+| C. Engagement read models + one command window | Yes, about 1 s behind | No | No: the vault takes only narrow, schema-checked commands | Reach only the copies; the vault is untouched | **Chosen** (channel/core separation, as in core banking) |
+
+Cost of C: a breach of Engagement can read the copies. Mitigation: project only what screens display, filter by tenant subtree, and mask bank account numbers to the last 4 digits.
+
+**Decisions** (owner, 2026-12-09):
+
+1. **Staff identity.** `idp-workforce` (same IdP code, own schema `idp_workforce`, own role, own signing keys). Staff sign in with password **plus a mandatory passkey** (WebAuthn), which replaces email/SMS OTP for staff. The first passkey is enrolled through the one-time activation link.
+2. **Staff reach Engagement.** Engagement also trusts the workforce issuer, under its own audience, so one staff sign-in covers the whole admin console. Trust still flows one way: the Back Office never trusts the customer IdP.
+3. **Admin console** on its own origin through `bff-backoffice` (own cookies, CSP and session store).
+4. **Reads (freshness).** Org money screens read Engagement copies, about 1 s behind. The vault always decides on live figures at action time. After an action the screen shows the vault's own answer at once. Every money screen shows "Updated n s ago". Over 30 s behind: a "syncing, figures may be out of date" banner. Over 60 s: an operations alert. There is no live vault read for any org screen.
+5. **Transaction signing** (refines §3 decision 3):
+
+   | Rule | Setting |
+   |---|---|
+   | Payment to a new or changed payee | Always needs a passkey |
+   | Platform default threshold | 10,000.00 in the org's book currency; above it needs a passkey |
+   | Org lowers its threshold | Allowed, immediate, audited |
+   | Org raises its threshold | Only up to the platform default, with Back Office four-eyes by two different staff |
+   | Below-threshold total | Capped at 3× the threshold per day, then each payment needs a passkey (stops splitting) |
+   | Where the rules live | Back Office only; all values are settings, not code |
+
+**Build order, so no screen goes dark.**
+
+1. **4a:** `idp-workforce` with passkeys, `bff-backoffice` and the admin origin; the Back Office accepts workforce tokens. Org access is unchanged.
+2. **4b:** Engagement read models; org money screens switch to them and look the same.
+3. **5:** command API and passkey signing; org money actions switch to it.
+4. **Cut:** the Back Office rejects customer-IdP tokens everywhere. This is Phase 4's test, run once its replacement is live.
+
+The phase tests in the table above are unchanged; only the order changed.
 
 ## 9. Consequences
 

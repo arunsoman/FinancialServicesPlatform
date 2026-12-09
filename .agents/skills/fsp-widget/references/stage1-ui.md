@@ -33,7 +33,11 @@ Read the survey in this order and stop as soon as the requirement is covered:
 2. **SME reference widgets** — if listed, open that SME widget's template/component and port its
    layout, flows and naming (adapted to React + FSP atoms).
 3. **Backend operations** — every line is an endpoint you may REUSE: method, `/api` path,
-   permission, risk (READ / WRITE / FOUR_EYES), query params, body type, return type.
+   **plane** (`[vault]` = Back Office, `[engagement]`), permission, risk (READ / WRITE / FOUR_EYES),
+   query params, body type, return type. **Plane rule (AGENTS.md §2.9):** an org-portal widget may
+   reuse only `[engagement]` ops. A `[vault]` read becomes a NEW Engagement read-model op (same shape
+   plus `updatedAt`, bank numbers masked to the last 4 digits). A `[vault]` write becomes a NEW
+   command-API op. Admin-console widgets may reuse `[vault]` ops.
 4. **Logical names already mapped** — `core/sources.ts` names can be used directly in the
    manifest; `data.ts` names belong to another widget (copy the mapping under your id).
 5. **Permission keys** — `requires` and action `cell`s must be keys from

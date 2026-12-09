@@ -68,3 +68,11 @@ Push / open a PR only when the user asked for it (`gh pr create`, body = the ste
 
 CI runs `bun run menus:check` with the rest of the build; on deploy Flyway applies the seed
 (the repo wins over whatever that environment had). Locally, restarting core does the same.
+
+## Plane check before publishing (#21, AGENTS.md §2.9)
+
+Before committing, check the placements by plane:
+
+- **Org portals** (manufacturer, distributor, wholesaler, merchant) must not get a widget that reads the Back Office directly. Run `cd frontend && bun run widgets:survey <widget's domain>`: a widget whose sources are `[vault]` ops belongs on `admin` only, unless it reads the Engagement read models.
+- If a menu places such a widget on an org portal, stop. Tell the user which widget and portal, and that org money screens must read the copies (fsp-widget skill, "Plane first").
+- The **admin** console is the staff console on its own origin. Its menus ship in the same seed.

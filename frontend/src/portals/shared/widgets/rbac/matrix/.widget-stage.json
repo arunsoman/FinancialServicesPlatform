@@ -1,0 +1,152 @@
+{
+  "id": "rbac.matrix",
+  "stage": "ui",
+  "ops": [
+    {
+      "name": "rbac.matrix.roles",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/tenants/{tenantId}/roles",
+      "status": "REUSE",
+      "opId": "role.list",
+      "permission": "role.view",
+      "risk": "READ"
+    },
+    {
+      "name": "rbac.matrix.catalog",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/permissions",
+      "status": "REUSE",
+      "opId": "rbac.permission.catalog",
+      "permission": "",
+      "risk": "READ"
+    },
+    {
+      "name": "rbac.matrix.org",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/tenants/{tenantId}",
+      "status": "REUSE",
+      "opId": "tenant.detail.read",
+      "permission": "",
+      "risk": "READ"
+    },
+    {
+      "name": "rbac.matrix.menu",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/ui/menus/{portal}",
+      "status": "REUSE",
+      "opId": "ui.menu.read",
+      "permission": "",
+      "risk": "READ"
+    },
+    {
+      "name": "rbac.matrix.access",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/me/menu-access",
+      "status": "REUSE",
+      "opId": "rbac.menu.me",
+      "permission": "",
+      "risk": "READ"
+    },
+    {
+      "name": "rbac.matrix.branches",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/tenants/{tenantId}/branches",
+      "status": "REUSE",
+      "opId": "org.branch.list",
+      "permission": "",
+      "risk": "READ"
+    },
+    {
+      "name": "rbac.matrix.departments",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/tenants/{tenantId}/departments",
+      "status": "REUSE",
+      "opId": "org.department.list",
+      "permission": "",
+      "risk": "READ"
+    },
+    {
+      "name": "rbac.matrix.create",
+      "kind": "command",
+      "method": "POST",
+      "path": "/api/tenants/{tenantId}/roles",
+      "status": "REUSE",
+      "opId": "role.create",
+      "permission": "role.manage",
+      "risk": "FOUR_EYES"
+    },
+    {
+      "name": "rbac.matrix.update",
+      "kind": "command",
+      "method": "PATCH",
+      "path": "/api/tenants/{tenantId}/roles/{roleId}",
+      "status": "REUSE",
+      "opId": "role.update",
+      "permission": "role.manage",
+      "risk": "FOUR_EYES"
+    },
+    {
+      "name": "rbac.matrix.delete",
+      "kind": "command",
+      "method": "DELETE",
+      "path": "/api/tenants/{tenantId}/roles/{roleId}",
+      "status": "REUSE",
+      "opId": "role.delete",
+      "permission": "role.manage",
+      "risk": "FOUR_EYES"
+    }
+  ],
+  "createdAt": "2026-12-09T02:11:35.129Z",
+  "history": [
+    {
+      "at": "2026-12-09T02:11:35.129Z",
+      "event": "planned"
+    },
+    {
+      "at": "2026-12-09T02:11:42.474Z",
+      "event": "verify-failed"
+    },
+    {
+      "at": "2026-12-09T02:12:03.235Z",
+      "event": "verify-failed"
+    }
+  ],
+  "verify": {
+    "at": "2026-12-09T02:12:03.235Z",
+    "ok": false,
+    "uiHash": "a3c76378832c2e98",
+    "steps": [
+      {
+        "step": "operations + code rules",
+        "ok": false
+      },
+      {
+        "step": "widgets:check",
+        "ok": true
+      },
+      {
+        "step": "tsc --noEmit (widget scope)",
+        "ok": true
+      },
+      {
+        "step": "eslint",
+        "ok": true
+      },
+      {
+        "step": "vitest",
+        "ok": true
+      },
+      {
+        "step": "widgets:skill fresh (warning only in stage 1)",
+        "ok": true
+      }
+    ]
+  }
+}

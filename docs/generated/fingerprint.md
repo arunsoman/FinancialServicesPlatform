@@ -11,5 +11,5 @@
 | backend/shared | 18 | `05001f618235` |
 | kyc plugin | 44 | `c40a586d6cb7` |
 | db migrations | 49 | `4505ea8165a6` |
-| frontend | 265 | `d864c709b772` |
+| frontend | 265 | `ec479f301987` |
 | infra | 2 | `f8772dfe5ba8` |

@@ -1,8 +1,28 @@
 # Backend Development Rules & Mandates
 
-**Scope:** `backend/` services (`core`, `bff`, `idp`, `gateway`, `plugins/*`, `shared`).
+**Scope:** `backend/` services (`core` = Engagement, `core-backoffice` = Back Office, `core-kernel` = shared code both run, `bff`, `idp`, `gateway`, `psp`, `emi`, `recon`, `plugins/*`, `shared`). **Trust planes:** read AGENTS.md §2.9 and §0 below before adding anything.
 **Parent Rule:** [AGENTS.md](../AGENTS.md) (Universal Invariants & FAPI 2.0 Compliance).
 **Guides:** [FSP-Spring-Boot-FAPI2-Implementation-Guide (1).md](../FSP-Spring-Boot-FAPI2-Implementation-Guide (1).md) · [vision.md](../vision.md).
+
+---
+
+## 0. Trust planes — where new code goes (#21, ADR-0001)
+
+Decide the plane **before** writing code; if it is unclear, raise it (AGENTS.md governance).
+
+| You are adding… | Goes to | Notes |
+|---|---|---|
+| Anything that records or moves money (ledger, journal, books, GL, periods, payees/bank accounts, invoices, payments, SKU-order money, money approvals, money audit) | `backend/core-backoffice`, schema `back_office` | Staff routes under `/v1/backoffice/**` or the money families in `CatalogRouteTable.BACK_OFFICE_FAMILY`. Org users reach it only through the command API (Phase 5), never directly. |
+| People, orgs, KYC, onboarding, users, roles, menus, notifications, plugins | `backend/core`, schema `engagement` (or its own) | Emits events the vault needs (e.g. `Tenant.*`); never reads `back_office`. |
+| An org-portal screen that **shows** money | An Engagement **read model** fed by Back Office events | Never a new Back Office read for org users. Rows carry the vault's version and `updatedAt`; mask bank account numbers to the last 4 digits. |
+| An org-portal action that **moves** money | A **command** to the Back Office command API | The vault re-authorises on its own data; new payee or amount over the org threshold → passkey signature. |
+| Code both planes run (approvals, audit, outbox, idempotency, catalog) | `backend/core-kernel` | No plane tables, no plane routes, no `@Table(schema=…)`: each app sets `hibernate.default_schema`. |
+| Staff sign-in, passkeys | `backend/idp` built as `idp-workforce` (schema `idp_workforce`) | Customer sign-in stays `idp-customer` (schema `idp_customer`). |
+
+- **Reference slices** for money code are now in `backend/core-backoffice/src/main/java/com/fsp/core/{ledger,journal,billing,orders}` (tests in `core-backoffice/src/test`); test with `./gradlew :core-backoffice:test --tests '<FQCN>'`.
+- **Never** add a `back_office` grant to `fsp_core_app`, a Back Office class to `core`, or an Engagement class to `core-backoffice`: `verifyPlaneJar` and `PlaneGuard` fail the build or the start-up.
+- **Cross-plane references** are plain IDs (no FK); consistency comes from events through the outbox (`PlaneEventController`), applied idempotently with versions.
+- **New table** → add it to ADR-0001 §5 with its plane in the same PR.
 
 ---
 
@@ -37,7 +57,7 @@ Enforced by Flyway locations:
 2. NEVER let demo seed run in staging/production. The profile gate is the only mechanism — do not add code that seeds demo data outside `db/seed/demo`.
 3. Demo credentials exist ONLY in demo seed: username `psp-admin`, `psp-ops`, `merchant-admin`, `merchant-checker`, password `demo1234`. Password hashes are produced with pgcrypto `crypt(x, gen_salt('bf',10))` — identical bcrypt format to Spring Security.
 4. The platform admin bootstrap password is a Flyway placeholder `${fspBootstrapPassword}` supplied from `FSP_BOOTSTRAP_PASSWORD` (default `fsp-admin`, dev only; set the env in real environments).
-5. Schema migrations live in `db/migration/V<n>__<desc>.sql`. Applied migrations are **immutable** — never edit one; write a new one. Next: V38. (psp/emi/recon own separate databases with their own Flyway histories — their migrations start at their own V1; core + both seed folders share ONE sequence; V17/V18 are seed versions.)
+5. Schema migrations live in `db/migration/V<n>__<desc>.sql`. Applied migrations are **immutable** — never edit one; write a new one. Next number: `ls backend/core/src/main/resources/db/migration | sort -V | tail -1`, +1. Every migration names its schema (`engagement.`, `back_office.`, `idp_customer.`, …), sets grants for the app roles that need it, and never adds a foreign key across planes. Until #21 Phase 6 splits the clusters, all migrations (both planes) run from `core` as `fsp_core_owner`; `core-backoffice` runs no Flyway. (psp/emi/recon own separate databases with their own Flyway histories — their migrations start at their own V1; core + both seed folders share ONE sequence; V17/V18 are seed versions.)
 6. If a demo profile feature needs runtime-only data (e.g. TB transfers), it belongs to a `@Profile("client-demo")` bean, not to SQL seed, and must be idempotent.
 
 ---
@@ -141,6 +161,7 @@ Every REST controller endpoint fetching a collection or dataset from the server 
 
 ## 3. Posting Engine & Ledger Details
 
+0. **Plane:** the posting engine, ledger and `TbService` live only in `core-backoffice` (Back Office). Only `core-backoffice`, `psp` and `emi` may reach TigerBeetle.
 1. **JE engine** (`com.fsp.core.journal`): balanced lines ≥2; **direct debit-to-credit matching** (no star); deterministic transfer IDs `UUIDv5(ns, entryId + ":" + legIndex)`; linked chain except final leg; same-account-both-sides rejected.
 2. **Posting state machine**: `DRAFT → PENDING_CHECKER → READY → SUBMITTING → COMMITTED → FINALIZED`, plus `COMMIT_UNKNOWN` and `REJECTED`. Canonical plan (plan_hash + tb transfer ids) is persisted BEFORE submission. Uncertain commits resolve via `lookup_transfers` with the ORIGINAL ids — never fresh ids while uncertain.
 3. **TigerBeetle access restriction**: TigerBeetle is written only through `TbService` and configured via `TigerBeetleConfig` — nothing else imports `com.tigerbeetle.*`.
@@ -164,6 +185,8 @@ Every REST controller endpoint fetching a collection or dataset from the server 
 - Every `/v1/**` + `/internal/**` request must carry `X-FSP-Internal-Credential` (validated by core filter).
 - Gateway strips ALL client-sent identity headers (`X-FSP-*`, `Authorization`, `Cookie`) and re-issues `X-FSP-User-Id`, `X-FSP-Tenant-Id`, `X-FSP-Username`, `X-FSP-Client-Id` from verified context.
 - `ActorContextFilter` serves as core's internal defense-in-depth line.
+- Each upstream has its **own** hop secret: core `FSP_INTERNAL_CREDENTIAL_CORE`, Back Office `FSP_INTERNAL_CREDENTIAL_BO`, plus the plane-to-plane credentials `FSP_PLANE_CREDENTIAL_ENGAGEMENT` / `_BO`. `PlaneGuard` refuses start-up if two of a plane's secrets are equal.
+- The gateway sends the Back Office route family (`CatalogRouteTable.BACK_OFFICE_FAMILY`) only to `core-backoffice`; core cannot claim those routes and the Back Office cannot claim others.
 - Errors: RFC-7807 `application/problem+json` with stable `code` + `correlationId` (see `common/ApiException`).
 
 ---
@@ -171,8 +194,10 @@ Every REST controller endpoint fetching a collection or dataset from the server 
 ## 6. Layout map
 
 ```
-backend/  Gradle multi-project: core (:8081), bff (:8080), shared, plugins/kyc (:8083)
-  core/src/main/java/com/fsp/core/{identity,rbac,tenant,ledger,journal,approval,audit,outbox,common,config,actas,plugin}
-  core/src/main/resources/db/{migration,seed/system,seed/demo}
+backend/  Gradle multi-project: core (:8081), core-backoffice (:8091), core-kernel (lib), bff (:8080), idp (:8082), gateway (:8090), shared, plugins/kyc (:8083)
+  core/src/main/java/com/fsp/core/{identity,rbac,tenant,customer,ui,notify,actas,plugin,...}   Engagement
+  core/src/main/resources/db/{migration,seed/system,seed/demo}                                migrations for BOTH planes (until Phase 6)
+  core-backoffice/src/main/java/com/fsp/core/{ledger,journal,billing,orders,backoffice}       Back Office
+  core-kernel/src/main/java/com/fsp/core/{approval,audit,catalog,common,idempotency,outbox,plane}  shared code
   plugins/kyc/   KYC plugin — own DB (fsp_plugin_kyc), own Flyway history, no core/TB dependency
 ```

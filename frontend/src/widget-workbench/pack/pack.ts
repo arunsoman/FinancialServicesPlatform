@@ -226,6 +226,8 @@ export interface Endpoint {
   permission: string;
   risk: string;
   title: string;
+  /** #21 trust plane: 'vault' (Back Office, staff only) or 'engagement' */
+  plane?: 'vault' | 'engagement';
 }
 
 /* ------------------------------------------------------------- backend API discovery */

@@ -269,6 +269,13 @@ Paths are the **BFF paths** the browser calls (the gateway maps `/api/**` → `/
 permission core checks. FOUR_EYES means the server opens or resolves a maker-checker approval: the maker
 can never approve their own request.
 
+**Plane rule (#21).** `vault` endpoints are the Back Office: staff only, on the `admin` portal. A widget
+for an org portal (manufacturer, distributor, wholesaler, merchant) — or mapped with `'*'` — must not
+use a `vault` endpoint: org users see money through Engagement read models and move money through the
+command API. If the requirement needs money data on an org portal and no `engagement` endpoint serves
+it, answer `NEEDS BACKEND` and propose the Engagement read model (same shape plus `updatedAt`, bank
+account numbers masked to the last 4 digits). Map a `vault` endpoint only under the `admin` key.
+
 {{ENDPOINTS}}
 
 ## 9. Response shapes (wire JSON)

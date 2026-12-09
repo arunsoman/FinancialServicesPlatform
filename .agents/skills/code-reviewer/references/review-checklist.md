@@ -25,6 +25,16 @@ Use this checklist during PR reviews or when auditing local modifications.
 
 ---
 
+## 2b. Trust Planes (#21, AGENTS.md §2.9, ADR-0001)
+- [ ] Does every new table, endpoint and class sit in exactly one plane's module (`core` = Engagement, `core-backoffice` = Back Office, `core-kernel` = shared, plane-free)?
+- [ ] Does any Engagement code, grant or migration read `back_office`, or any Back Office code read Engagement schemas? (Answer must be NO; cross-plane data moves only as outbox events.)
+- [ ] Does any migration add a foreign key across planes, or a grant to the other plane's app role? (Answer must be NO.)
+- [ ] Do org-portal widgets call only Engagement routes, with money read from read models and money actions sent as commands? (No `/api/backoffice/**` or Back Office money routes from org portals.)
+- [ ] Can a customer-IdP token reach a Back Office decision? (Answer must be NO; the vault accepts only workforce tokens.)
+- [ ] Are new tables listed in ADR-0001 §5 with their plane, and is the decision recorded on the GitHub issue?
+
+---
+
 ## 3. Performance & REST Standards
 - [ ] Do all collection-fetching controller endpoints support server-side pagination (`Pageable` / `page`, `size`)?
 - [ ] Are sort fields checked against an explicit domain safelist?

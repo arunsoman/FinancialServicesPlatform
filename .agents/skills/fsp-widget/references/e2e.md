@@ -6,7 +6,7 @@ built on `frontend/tests/e2e/widget-support.ts`. It has two lanes, which the CLI
 | Lane | Needs | Proves | When |
 |---|---|---|---|
 | **workbench** | Vite (`bun run dev` or `bun run workbench`) | fixtures: every scenario × every tier renders the expected frame state, no horizontal overflow / nothing outside the grid cell (the page's `window.__wb.measure`), gating (no cells → forbidden, no `data-action` reachable), each action visible with its cell, the main journeys | stage 1 (gate) and stage 2 |
-| **portal** | full stack (idp, gateway, bff, core, plugins) + Vite | a real BFF sign-in through the hosted IdP (session cookie only — FAPI 2.0), the real screen from the stage file's `screen` block, the widget registered | stage 1 with NEW ops stubbed from fixtures; stage 2 `--live` with nothing stubbed (gate) |
+| **portal** | full stack (idp, gateway, bff, core, core-backoffice, plugins) + Vite | a real BFF sign-in through the hosted IdP of the portal's plane (org portals: customer IdP; admin console: workforce IdP with a Playwright virtual passkey once #21 Phase 4a lands) (session cookie only — FAPI 2.0), the real screen from the stage file's `screen` block, the widget registered | stage 1 with NEW ops stubbed from fixtures; stage 2 `--live` with nothing stubbed (gate) |
 
 ```bash
 cd frontend
@@ -50,3 +50,9 @@ Conditional actions: set `scenarios` on the action in the spec's `ACTIONS` list 
 | `FSP_WIDGET_LIVE` | set by `--live` | `1` = never stub |
 | `FSP_WIDGET_E2E_USER` / `FSP_WIDGET_E2E_PASS` | stage file `screen.user` / `fsp-admin` | portal-lane identity |
 | `FSP_WIDGET_REGISTER_USER` / `_PASS` | `platform-admin` / `fsp-admin` | identity for `widgets:register-bff` (needs `ui.widget.register`) |
+
+## Plane checks in the portal lane (#21)
+
+- An **org-portal** widget's live run must show that none of its calls reach `/api/backoffice/**` or the Back Office money routes; assert the request URLs in the spec.
+- A widget that reads money on an org portal asserts the "Updated n s ago" stamp, and with a stalled copy (fixture scenario `stale`), the syncing banner.
+- An **admin-console** widget that reads both planes asserts both answer, and that a Back Office id is 404 on the Engagement route (see `approvals.queue.spec.ts`).

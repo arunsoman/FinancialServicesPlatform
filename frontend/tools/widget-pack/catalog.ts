@@ -53,6 +53,8 @@ export interface Endpoint {
   permission: string;
   risk: string;
   title: string;
+  /** #21 trust plane: 'vault' (Back Office, staff only) or 'engagement' */
+  plane: 'vault' | 'engagement';
 }
 
 /** Machine-only, platform-plumbing or builder operations a portal widget must never call. */
@@ -379,6 +381,7 @@ export function scanCatalog(repoRoot: string): CatalogOp[] {
 export function endpointsOf(ops: readonly CatalogOp[]): Endpoint[] {
   return ops.filter(widgetCallable).map((o) => ({
     id: o.id, method: o.method, path: o.api, permission: o.permission, risk: o.risk, title: o.title,
+    plane: ['core-backoffice', 'emi', 'psp'].includes(o.origin) ? 'vault' as const : 'engagement' as const,
   }));
 }
 

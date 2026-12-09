@@ -1,0 +1,64 @@
+{
+  "id": "bank.accounts",
+  "stage": "ui",
+  "ops": [
+    {
+      "name": "bank.accounts.list",
+      "kind": "source",
+      "method": "GET",
+      "path": "/api/tenants/{tenantId}/bank-accounts",
+      "status": "REUSE",
+      "opId": "bank.account.list",
+      "permission": "bank.account.view",
+      "risk": "READ"
+    },
+    {
+      "name": "bank.accounts.create",
+      "kind": "command",
+      "method": "POST",
+      "path": "/api/tenants/{tenantId}/bank-accounts",
+      "status": "REUSE",
+      "opId": "bank.account.create",
+      "permission": "bank.account.create",
+      "risk": "FOUR_EYES"
+    }
+  ],
+  "createdAt": "2026-12-09T02:12:09.630Z",
+  "history": [
+    {
+      "at": "2026-12-09T02:12:09.630Z",
+      "event": "planned"
+    },
+    {
+      "at": "2026-12-09T02:12:13.043Z",
+      "event": "verify-failed"
+    }
+  ],
+  "verify": {
+    "at": "2026-12-09T02:12:13.043Z",
+    "ok": false,
+    "uiHash": "1d94f8b162af98b4",
+    "steps": [
+      {
+        "step": "operations + code rules",
+        "ok": false
+      },
+      {
+        "step": "widgets:check",
+        "ok": true
+      },
+      {
+        "step": "tsc --noEmit (widget scope)",
+        "ok": true
+      },
+      {
+        "step": "eslint",
+        "ok": true
+      },
+      {
+        "step": "widgets:skill fresh (warning only in stage 1)",
+        "ok": true
+      }
+    ]
+  }
+}

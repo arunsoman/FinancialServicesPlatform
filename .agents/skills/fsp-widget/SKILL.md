@@ -17,6 +17,11 @@ The user can force a pack in agent mode ("give me a pack") — then answer like 
 ## 1. Non-negotiables (agent mode)
 
 - **Read first, once:** `AGENTS.md` §1–§2 (FAPI 2.0 + domain invariants). Load the **fapi2-compliance** skill (`.agents/skills/fapi2-compliance/SKILL.md`) before stage 2 or before touching anything a browser calls.
+- **Plane first (#21, AGENTS.md §2.9).** Every op on the sheet has a plane; `widgets:survey` tags each `[vault]` (Back Office) or `[engagement]`.
+  - **Org-portal widgets** (manufacturer, distributor, wholesaler, merchant) never call `[vault]` ops. Money **reads** come from Engagement read models (copies the vault keeps current); money **actions** go through the Back Office command API, with a passkey step for new payees or amounts over the org's threshold. If the read model or command does not exist yet, it is a NEW op on the Engagement side, not a REUSE of the `[vault]` route.
+  - **Admin-console widgets** (staff, `admin.html` on its own origin, workforce sign-in) may call `[vault]` ops directly.
+  - A widget shown on both kinds of portal uses the right source per portal, or is split in two.
+  - **Money screens on org portals** show the copy's age ("Updated n s ago"), a "syncing — figures may be out of date" banner when the copy is over 30 s behind, and the vault's own answer right after an action (not the copy).
 - **Tools before reading.** Never open whole controllers, DTO files, test logs or the generated skill's endpoint table to "look around". Ask the tools (§3) — they answer in a screen. Open a file only to edit it, or at the exact `file:line` a tool printed.
 - **Reuse before create:** an existing endpoint (`widgets:survey`), an existing widget (extend it), an SME widget (`/home/arun/sme/frontend/projects/shared/widgets/…` — port its UX), a kit component (`widgets/kit/`).
 - **The stage file is the state:** `frontend/src/portals/shared/widgets/<area>/<name>/.widget-stage.json`. Read it with `bun run widgets:stage <id>` at the start of every session — it tells you the stage, the operations sheet and which gate items are still open. Never edit it by hand except the `screen` block (§5).
@@ -64,7 +69,7 @@ Backend tests: `cd backend && ./gradlew :core:test --tests '<FQCN>'` (scope it �
 
 1. `widgets:stage <id>` (resume?) → otherwise `widgets:survey <domain terms>` and, for each candidate response, `widgets:dto … --ts`.
 2. Decide the screen: new menu point vs. attach to an existing screen (`docs/widget-workbench.md` §9, `frontend/AGENTS.md` §3.3). Look for an SME counterpart and existing widget to extend.
-3. Draft the operations sheet in chat (each read/write: endpoint, permission, KIND view/create/modify/approve, request/response shape, behaviour on success / 403 / 409 / 422). REUSE what exists; NEW only when nothing fits — define its exact request/response shapes now (they become the stage-2 spec).
+3. Draft the operations sheet in chat (each read/write: **plane**, endpoint, permission, KIND view/create/modify/approve, request/response shape, behaviour on success / 403 / 409 / 422). REUSE what exists; NEW only when nothing fits — define its exact request/response shapes now (they become the stage-2 spec).
 4. Build `widgets/<area>/<name>/`: `index.tsx`, `widget.tsx`, `data.ts` (sources/commands + fixtures for **every** op incl. NEW ones), `model.ts` (types + pure logic), `<name>.test.ts`. `bun run widgets:plan <id> --requirement "…"`.
 5. `widgets:verify <id>` until green.
 6. `widgets:e2e <id> --scaffold`, write the real journeys, `widgets:e2e <id> --lane workbench` until green.
@@ -75,9 +80,9 @@ Backend tests: `cd backend && ./gradlew :core:test --tests '<FQCN>'` (scope it �
 ## 5. Stage 2 in one screen (details: `references/stage2-backend.md`)
 
 1. `widgets:stage <id>` → the NEW ops list is your backlog; the accepted contract in `data.ts`/`model.ts` is the spec.
-2. Load the fapi2-compliance skill + `backend/AGENTS.md`. For each NEW op: `@FspOperation` handler (correct permission + risk), service, migration (permission key + role grants), four-eyes for approve-kind writes, idempotency, outbox + audit, tenant-subtree check, REST collection standard, concurrency rules. Tests that fail before / pass after.
+2. Load the fapi2-compliance skill + `backend/AGENTS.md` (§0 says which module a plane's code goes in). For each NEW op: `@FspOperation` handler (correct permission + risk), service, migration (permission key + role grants), four-eyes for approve-kind writes, idempotency, outbox + audit, tenant-subtree check, REST collection standard, concurrency rules. Tests that fail before / pass after.
 3. `widgets:skill` → `widgets:plan <id>` (NEW flips to REUSE) → `widgets:verify <id>`.
-4. Stack up (rebuild core) → `widgets:register-bff <id>` if the version changed → `widgets:e2e <id> --lane all --live`.
+4. Stack up (rebuild the module you changed: `core` and/or `core-backoffice`) → `widgets:register-bff <id>` if the version changed → `widgets:e2e <id> --lane all --live`.
 5. `widgets:done <id>`. Report (§7).
 
 ## 6. Presenting stage 1 for approval (exact shape)
@@ -87,7 +92,7 @@ Widget <id> — ready for your review (stage 1 · UI on fixtures)
 Preview:   http://localhost:5173/widget-workbench/w/<id>          (every tier; ?scenario=empty|error; ?cells=none)
 Screen:    <portal route>                                          (or: attaches to <screen>)
 Registry:  registered <id>@<version> as <user>                     (/widget-workbench/registry?sort=created-desc)
-Operations: <REUSE n> · <NEW n> — NEW ones (built in stage 2 to exactly these shapes):
+Operations: <REUSE n> · <NEW n> — plane per op ([vault]/[engagement]); NEW ones (built in stage 2 to exactly these shapes):
   POST /v1/… <permission> — request {…} → response {…}
 Checks:    verify ✓ · e2e workbench ✓ (<n> tests) · portal lane <✓ | not run: stack down>
 Decisions I made: <one line each>

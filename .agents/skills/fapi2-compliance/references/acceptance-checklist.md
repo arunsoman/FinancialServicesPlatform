@@ -54,6 +54,19 @@
 | B9 | No `client_secret` transmitted in browser trace | Search Playwright console/network for `client_secret` | **0** matches |
 | B10 | `code_verifier` never exposed in URL | URL bar after auth flow has no code_verifier | code_verifier only in POST bodies, never URL |
 
+## Trust-Plane Verification (#21, ADR-0001)
+
+| # | Check | How | Expected |
+|---|-------|-----|----------|
+| T1 | Customer-IdP token rejected by every Back Office route | For each op in core-backoffice's catalog, call it with a valid customer-IdP token + DPoP | 401/403 on **every** route (after #21's cut) |
+| T2 | Staff cannot sign in without a passkey | Workforce sign-in with the right password and no / a wrong WebAuthn assertion | No session; audited refusal |
+| T3 | Mix-up defence across planes | Feed `bff-portal` an authorization response with the workforce `iss` (and vice versa) | Flow aborts |
+| T4 | Admin console isolated | Session cookie of the admin origin presented to an org-portal origin, and the reverse | Not accepted; separate cookie names and stores |
+| T5 | Org portals never call the vault | Playwright: record all request URLs on each org portal | No `/api/backoffice/**` or Back Office money-family calls |
+| T6 | Money command without signature | Forged org maker+checker session sends a payment to a new payee | Refused by the vault; nothing posted |
+| T7 | Wrong plane cannot start | Start each service with the other plane's DB role / marker / issuer | `PlaneGuard` exits before the web server starts |
+| T8 | Jar holds one plane | `./gradlew verifyPlaneJar` (part of `check`) | Green; a smuggled ledger class in `core` fails it |
+
 ## PSP/EMI-Specific Runtime / E2E Verification
 
 | # | Check | How | Expected |

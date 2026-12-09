@@ -155,11 +155,15 @@
     {
       "at": "2026-12-09T01:08:57.628Z",
       "event": "done"
+    },
+    {
+      "at": "2026-12-09T02:11:35.059Z",
+      "event": "verify-ok"
     }
   ],
   "requirement": "Approvals inbox lists Engagement and Back Office (money) four-eyes requests in one list and sends each decision to the plane that owns it (#21 ADR-0001 §8.2 step 4)",
   "verify": {
-    "at": "2026-12-09T01:07:43.859Z",
+    "at": "2026-12-09T02:11:35.059Z",
     "ok": true,
     "uiHash": "14e6f616155a8c92",
     "steps": [

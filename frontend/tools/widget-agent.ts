@@ -30,6 +30,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findDto, findOp, scanCatalog, widgetCallable, type CatalogOp } from './widget-pack/catalog';
 import { codeRuleIssues } from '../src/widget-workbench/pack/pack';
+import { PENDING_PLANE_MIGRATION, vaultFromOrgPortals } from './widget-pack/plane';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FRONTEND = dirname(HERE);
@@ -253,6 +254,11 @@ function flag(args: string[], name: string): string | undefined {
 
 /* ------------------------------------------------------------------ survey + dto */
 
+/** #21 trust plane of an operation: Back Office ops are tagged so org-portal widgets do not reuse them. */
+function planeTag(o: CatalogOp): string {
+  return o.origin === 'core-backoffice' || o.origin === 'emi' || o.origin === 'psp' ? '[vault]' : '[engagement]';
+}
+
 function survey(args: string[]): void {
   const all = args.includes('--all');
   const terms = args.filter((a) => !a.startsWith('--')).map((t) => t.toLowerCase());
@@ -260,11 +266,12 @@ function survey(args: string[]): void {
   const hay = (o: CatalogOp) => `${o.id} ${o.api} ${o.title} ${o.permission} ${o.component}`.toLowerCase();
   const hits = terms.length ? ops.filter((o) => terms.some((t) => hay(o).includes(t))) : ops;
 
-  console.log(`# backend operations${terms.length ? ` matching ${terms.join('|')}` : ''} — ${hits.length}/${ops.length} (code-derived; READ/WRITE/FOUR_EYES = @FspOperation risk)`);
+  console.log(`# backend operations${terms.length ? ` matching ${terms.join('|')}` : ''} — ${hits.length}/${ops.length} (code-derived; READ/WRITE/FOUR_EYES = @FspOperation risk; [vault] = Back Office plane)`);
   for (const o of hits) {
     const q = o.params.filter((p) => p.location === 'query').map((p) => p.name + (p.required ? '' : '?'));
     const bits = [
       `${o.method.padEnd(6)} ${o.api}`,
+      planeTag(o),
       o.id,
       o.permission ? `perm=${o.permission}` : 'perm=—',
       o.risk,
@@ -274,6 +281,11 @@ function survey(args: string[]): void {
       o.handler ? `@${o.handler}` : `@${o.origin}`,
     ].filter(Boolean);
     console.log(`  ${bits.join('  ')}`);
+  }
+
+  if (hits.some((o) => planeTag(o) === '[vault]')) {
+    console.log('  ! [vault] ops are Back Office (staff/admin console). An ORG-portal widget must not reuse them:'
+      + ' reads come from an Engagement read model, money actions go through the command API (AGENTS.md §2.9).');
   }
 
   // reuse hints: logical names already mapped to these endpoints, and the widgets using them
@@ -420,7 +432,19 @@ async function verify(id: string, args: string[]): Promise<boolean> {
   for (const req of ['index.tsx', 'widget.tsx']) if (!existsSync(join(dir, req))) problems.push(`${req} is missing`);
   if (state.ops.length && !existsSync(join(dir, 'data.ts')) && state.ops.some((o) => o.status === 'NEW')) problems.push('NEW operations need data.ts mappings + fixtures');
   if (!tests.length) problems.push('no <name>.test.ts in the widget folder — agent mode requires unit tests');
-  steps.push({ step: 'operations + code rules', ok: problems.length === 0, out: problems.join('\n') });
+  // #21 trust planes: org portals never call the Back Office (AGENTS.md §2.9)
+  let planeNote: string | undefined;
+  if (existsSync(join(dir, 'data.ts'))) {
+    const mod = (await import(join(dir, 'data.ts'))) as Parameters<typeof vaultFromOrgPortals>[0];
+    const found = vaultFromOrgPortals(mod, scanCatalog(REPO));
+    const lines = found.map((f) => `${f.name} [${f.portal}] ${f.method} ${f.path} is a Back Office op (${f.opId})`);
+    if (found.length && PENDING_PLANE_MIGRATION.has(id)) {
+      planeNote = `pre-split widget, still reads the vault from org portals — #21 Phase 4b/5 moves it:\n  ${lines.join('\n  ')}`;
+    } else if (found.length) {
+      for (const l of lines) problems.push(`${l} — org portals (and '*') must use an Engagement read model or the command API; key it 'admin' if it is staff-only`);
+    }
+  }
+  steps.push({ step: 'operations + code rules', note: planeNote, ok: problems.length === 0, out: problems.join('\n') });
 
   // 2. registry coherence
   const chk = await run(['bun', 'run', 'tools/widgets.ts', 'check']);
